@@ -8,8 +8,6 @@ const HEADER = ["id", "nick", "best", "char", "at"];
 const MAX_SCORE = 5000;        // un punteggio sopra questo è sicuramente finto
 const MIN_GAP_S = 2;           // al massimo un invio ogni 2 secondi per giocatore
 const CHARS = ["andrea", "dada", "nick", "matteo"];
-// Record già fatti nella versione su Claude, copiati qui la prima volta che il Foglio viene creato.
-const IMPORTED = [["claude-u_ygEpCWQ4KbkJEiU631rfRw", "Si punta a Matte", 163, "dada", "2026-10-29T11:40:53.678Z"]];
 
 // The Sheet: the one the script is attached to, or else one it creates itself the first time
 // ("Classifica Flappy Bar", in your Google Drive), so the script also works when made straight from script.google.com.
@@ -38,7 +36,6 @@ function sheet_() {
     sh = ss.insertSheet(SHEET);
     sh.appendRow(HEADER);
     sh.setFrozenRows(1);
-    IMPORTED.forEach(r => sh.appendRow(r));
   }
   return sh;
 }

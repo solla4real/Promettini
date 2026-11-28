@@ -6,7 +6,7 @@ La classifica sta in un Foglio Google. Chi apre il gioco dal link gioca ed entra
 
 1. Apri **script.google.com** (dal telefono attiva "Sito desktop" nel browser) e crea un **Nuovo progetto**.
 2. Cancella il codice che c'è, incolla tutto `Code.gs` e salva.
-3. Nel menu delle funzioni in alto scegli **setup** e premi **▶ Esegui**. Autorizza l'accesso: Google avvisa che l'app non è verificata, scegli **Avanzate → Vai a … (non sicura)**, perché lo script è tuo. Lo script crea il Foglio "Classifica Flappy Bar" nel tuo Drive e ci copia il record fatto sulla versione Claude.
+3. Nel menu delle funzioni in alto scegli **setup** e premi **▶ Esegui**. Autorizza l'accesso: Google avvisa che l'app non è verificata, scegli **Avanzate → Vai a … (non sicura)**, perché lo script è tuo. Lo script crea il Foglio "Classifica Flappy Bar" nel tuo Drive.
 4. **Esegui il deployment → Nuovo deployment**. Come tipo scegli **Applicazione web**:
    - Esegui come: **Me**
    - Chi ha accesso: **Chiunque**
