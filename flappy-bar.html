@@ -1523,87 +1523,110 @@ function drawPortraits() {
 }
 
 // ---------- Shared leaderboard ----------
-// One document per player at scores/<their id>: their best run and who they played as.
+// Scores live in a Google Sheet behind an Apps Script web app (classifica/Code.gs): anyone with the game's link
+// plays and gets on the board, no account needed. A player is a random id kept in this browser.
+// Without that address, the copy published on Claude falls back to Claude's own database.
+const LEADERBOARD_URL = "";
 const board = (() => {
   const listEl = document.getElementById("board-list");
   const statusEl = document.getElementById("board-status");
   const nickEl = nickInput;
-  let db = null, myId = null, mine = null, writing = Promise.resolve(), canWrite = true, entries = [];
+  let entries = [], mine = null, send = null;   // mine: { nick, best, char } as the board last saw it
   nickEl.value = saved.nick || "";
 
   const setStatus = text => { statusEl.textContent = text; };
 
-  // Writes to my own document go one at a time.
-  function writeMine(doc) {
-    writing = writing.then(() => db.doc("scores/" + myId).set(doc)).then(() => { mine = doc; }, err => {
-      if (err && err.code === "invalid_argument") {
-        canWrite = false;
-        setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor.");
-      } else {
-        setStatus("Non sono riuscito a salvare il punteggio. Riprova alla prossima partita.");
-      }
-    });
-    return writing;
-  }
-
-  function render(snap) {
+  // rows: [{ nick, best, char, me }], best first
+  function renderRows(rows) {
     listEl.textContent = "";
-    entries = snap.docs.map(d => ({ id: d.id, nick: String(d.data().nick || "Anonimo"), best: Math.floor(Number(d.data().best) || 0) }));
-    if (snap.empty) { setStatus("Ancora nessun punteggio: il primo record è tuo."); return; }
-    if (canWrite) setStatus("");
-    for (const d of snap.docs) {
-      const row = d.data();
+    entries = rows;
+    if (!rows.length) { setStatus("Ancora nessun punteggio: il primo record è tuo."); return; }
+    for (const row of rows) {
       const li = document.createElement("li");
-      if (d.id === myId) li.className = "me";
-      const who = document.createElement("span"); who.className = "who"; who.textContent = String(row.nick || "Anonimo");
+      if (row.me) li.className = "me";
+      const who = document.createElement("span"); who.className = "who"; who.textContent = row.nick || "Anonimo";
       const as = document.createElement("span"); as.className = "as"; as.textContent = CHARACTERS[row.char] ? "come " + CHARACTERS[row.char].name : "";
-      const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = String(Math.floor(Number(row.best) || 0));
+      const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = String(row.best);
       li.append(who, as, pts);
       listEl.append(li);
     }
   }
+  const tidy = r => ({ nick: String(r.nick || "Anonimo").replace(/^'/, "").slice(0, 16), best: Math.floor(Number(r.best) || 0), char: String(r.char || ""), me: !!r.me });
 
-  async function start() {
-    const use = window.claude && window.claude.use;
-    if (!use) { setStatus("La classifica condivisa funziona nella versione pubblicata su Claude."); return; }
-    const [dbNs, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
-    myId = user ? await user.id() : null;
-    if (!dbNs) { setStatus("Accedi a Claude per vedere la classifica."); return; }
-    db = dbNs;
-    if (!myId) { canWrite = false; }
-    else if (user && (await user.can("data.write")) === false) { canWrite = false; }
+  // Google Sheet: GET reads the top 10, POST (plain text, so no CORS preflight) saves a record or a new nickname.
+  function startSheet() {
+    if (!saved.pid) {
+      saved.pid = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36).padStart(7, "0")).join("");
+      persist();
+    }
+    const id = saved.pid;
+    const show = data => {
+      if (!data || !Array.isArray(data.top)) throw new Error("risposta non valida");
+      if (data.me) { mine = tidy(data.me); if (!startEl.hidden) updateCardRecords(); }
+      setStatus("");
+      renderRows(data.top.map(tidy));
+    };
+    const load = () => fetch(LEADERBOARD_URL + "?id=" + encodeURIComponent(id)).then(r => r.json()).then(show)
+      .catch(() => setStatus("Classifica non raggiungibile in questo momento. Controlla la connessione."));
+    let queue = Promise.resolve();
+    send = doc => (queue = queue.then(() => fetch(LEADERBOARD_URL, { method: "POST", body: JSON.stringify({ id, ...doc }) })
+      .then(r => r.json()).then(show)
+      .catch(() => setStatus("Non sono riuscito a salvare il punteggio. Riprova alla prossima partita."))));
+    load();
+    setInterval(() => { if (!document.hidden && state !== "play") load(); }, 30000);   // others' new records show up by themselves
+  }
+
+  // Claude's database, for the copy published there. One document per player at scores/<their id>.
+  async function startClaude() {
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const myId = user ? await user.id() : null;
+    if (!db) { setStatus("Accedi a Claude per vedere la classifica."); return; }
+    let canWrite = !!myId && !(user && (await user.can("data.write")) === false);
     if (myId) {
       try {
         const snap = await db.doc("scores/" + myId).get();
         if (snap.exists) {
-          mine = snap.data();
+          mine = tidy(snap.data());
           if (!startEl.hidden) updateCardRecords();
-          if (!nickEl.value) { nickEl.value = String(mine.nick || ""); saved.nick = nickEl.value; persist(); }
+          if (!nickEl.value) { nickEl.value = mine.nick; saved.nick = nickEl.value; persist(); }
         }
       } catch (e) {}
     }
-    db.collection("scores").orderBy("best", "desc").limit(10).onSnapshot(render, () => setStatus("Classifica non disponibile in questo momento."));
-    if (!canWrite) setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor.");
+    db.collection("scores").orderBy("best", "desc").limit(10).onSnapshot(snap => {
+      if (canWrite) setStatus("");
+      renderRows(snap.docs.map(d => tidy({ ...d.data(), me: d.id === myId })));
+    }, () => setStatus("Classifica non disponibile in questo momento."));
+    if (!canWrite) { setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor."); return; }
+    let writing = Promise.resolve();
+    send = doc => (writing = writing.then(() => db.doc("scores/" + myId).set({ ...doc, at: new Date().toISOString() })).catch(err => {
+      if (err && err.code === "invalid_argument") { send = null; setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor."); }
+      else setStatus("Non sono riuscito a salvare il punteggio. Riprova alla prossima partita.");
+    }));
   }
 
   return {
-    start,
-    myBest: () => (mine ? Math.floor(Number(mine.best) || 0) : 0),
+    start() {
+      if (LEADERBOARD_URL) return startSheet();
+      if (window.claude && window.claude.use) return startClaude();
+      setStatus("La classifica condivisa funziona solo aprendo il gioco dal suo link.");
+    },
+    myBest: () => (mine ? mine.best : 0),
     // The closest other player whose best is above this score, if any.
     rivalAbove(score) {
-      return entries.filter(e => e.id !== myId && e.best > score).sort((a, b) => a.best - b.best)[0] || null;
+      return entries.filter(e => !e.me && e.best > score).sort((a, b) => a.best - b.best)[0] || null;
     },
     // A new nickname also renames this player's existing row in the leaderboard.
     setNick(nick) {
       saved.nick = nick;
       persist();
-      if (db && myId && canWrite && mine && nick !== mine.nick) writeMine({ ...mine, nick });
+      if (send && mine && nick !== mine.nick) { mine = { ...mine, nick }; send({ nick, best: mine.best, char: mine.char }); }
     },
     submit(score, char) {
       const nick = (saved.nick || "").trim();
-      if (!db || !myId || !canWrite || !score || !nick) return;
-      if (mine && Number(mine.best) >= score) return;
-      writeMine({ nick, best: score, char, at: new Date().toISOString() });
+      if (!send || !score || !nick) return;
+      if (mine && mine.best >= score) return;
+      mine = { nick, best: score, char };
+      send({ nick, best: score, char });
     },
   };
 })();
