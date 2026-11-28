@@ -1,6 +1,6 @@
 // Classifica di Flappy Bar su un Foglio Google.
-// Si incolla in Estensioni → Apps Script del Foglio e si pubblica come applicazione web
-// (Esegui come: Me · Chi ha accesso: Chiunque). Il gioco legge la top 10 e invia i record a questo indirizzo.
+// Si incolla in un nuovo progetto su script.google.com (o in Estensioni → Apps Script di un Foglio),
+// si esegue setup() una volta e si pubblica come applicazione web (Esegui come: Me · Chi ha accesso: Chiunque). Il gioco legge la top 10 e invia i record a questo indirizzo.
 // I giocatori non vedono il Foglio: possono solo leggere la top 10 e migliorare il proprio punteggio.
 
 const SHEET = "Classifica";
@@ -11,8 +11,28 @@ const CHARS = ["andrea", "dada", "nick", "matteo"];
 // Record già fatti nella versione su Claude, copiati qui la prima volta che il Foglio viene creato.
 const IMPORTED = [["claude-u_ygEpCWQ4KbkJEiU631rfRw", "Si punta a Matte", 163, "dada", "2026-10-29T11:40:53.678Z"]];
 
+// The Sheet: the one the script is attached to, or else one it creates itself the first time
+// ("Classifica Flappy Bar", in your Google Drive), so the script also works when made straight from script.google.com.
+function spreadsheet_() {
+  const bound = SpreadsheetApp.getActiveSpreadsheet();
+  if (bound) return bound;
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty("SHEET_ID");
+  if (id) return SpreadsheetApp.openById(id);
+  const ss = SpreadsheetApp.create("Classifica Flappy Bar");
+  props.setProperty("SHEET_ID", ss.getId());
+  return ss;
+}
+
+// Run this once from the editor (▶ Esegui) to create the Sheet and approve the permissions; the log shows its link.
+function setup() {
+  const ss = spreadsheet_();
+  sheet_();
+  Logger.log("Foglio della classifica: " + ss.getUrl());
+}
+
 function sheet_() {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = spreadsheet_();
   let sh = ss.getSheetByName(SHEET);
   if (!sh) {
     sh = ss.insertSheet(SHEET);

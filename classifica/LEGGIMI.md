@@ -4,15 +4,15 @@ La classifica sta in un Foglio Google. Chi apre il gioco dal link gioca ed entra
 
 ## Attivarla (una volta sola)
 
-1. Crea un Foglio Google nuovo, per esempio "Classifica Flappy Bar".
-2. Apri **Estensioni → Apps Script**, cancella quello che c'è e incolla tutto `Code.gs`. Salva.
-3. Clicca **Esegui il deployment → Nuovo deployment**. Come tipo scegli **Applicazione web**:
+1. Apri **script.google.com** (dal telefono attiva "Sito desktop" nel browser) e crea un **Nuovo progetto**.
+2. Cancella il codice che c'è, incolla tutto `Code.gs` e salva.
+3. Nel menu delle funzioni in alto scegli **setup** e premi **▶ Esegui**. Autorizza l'accesso: Google avvisa che l'app non è verificata, scegli **Avanzate → Vai a … (non sicura)**, perché lo script è tuo. Lo script crea il Foglio "Classifica Flappy Bar" nel tuo Drive e ci copia il record fatto sulla versione Claude.
+4. **Esegui il deployment → Nuovo deployment**. Come tipo scegli **Applicazione web**:
    - Esegui come: **Me**
    - Chi ha accesso: **Chiunque**
-4. Clicca **Esegui il deployment** e autorizza l'accesso. Google avvisa che l'app non è verificata: scegli **Avanzate → Vai a … (non sicura)**, perché lo script è tuo.
 5. Copia l'**URL dell'applicazione web** (finisce con `/exec`) e mettilo in `flappy-bar.html` alla riga `const LEADERBOARD_URL = "";`.
 
-Al primo accesso lo script crea il foglio "Classifica" e ci copia il record fatto sulla versione Claude.
+Funziona anche incollando lo script in **Estensioni → Apps Script** di un Foglio già esistente: in quel caso usa quel Foglio.
 
 ## Da sapere
 
