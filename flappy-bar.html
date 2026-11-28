@@ -304,6 +304,7 @@
   <button type="button" class="pix-btn" id="sfx-btn" aria-pressed="true">EFFETTI SÌ</button>
 </div>
 <p class="note">Tocca, clicca o premi <kbd>SPAZIO</kbd> per volare.</p>
+<p class="note">Potenziamenti (dai 10 punti): <b>Boccale</b> ti salva da un urto · <b>Caffè</b> rallenta il bar · <b>Cocktail</b> punti x2 · <b>Calamita</b> attira gli snack. Il preferito del tuo personaggio dura di più: Andrea il Cocktail, Dada il Caffè, Matteo la Calamita, Nick il Boccale (regge due urti).</p>
 <section class="board" aria-labelledby="board-title">
   <h2 id="board-title">CLASSIFICA DEL BARATIE</h2>
   <p class="board-status" id="board-status">Collegamento alla classifica…</p>
@@ -417,6 +418,65 @@ for (const [id, f] of Object.entries(FOOD)) {
   foodSprites[id] = c;
 }
 const FOOD_CHANCE = 0.45;   // chance of a snack floating between two columns
+
+// ---------- Power-ups: they take a snack's place now and then ----------
+// Each character has a favourite: it lasts 50% longer (Nick's beer mug takes two hits instead of one).
+const POWERS = {
+  beer: { name: "BOCCALE", fav: "nick", glow: "#f2c14b", rows: [
+    ".wwwwww...",
+    "wwwwwwww..",
+    "kGGGGGGkk.",
+    "kGgGGGGk.k",
+    "kGgGGGGk.k",
+    "kGgGGGGk.k",
+    "kGgGGGGkk.",
+    "kGGGGGGk..",
+    ".kkkkkk...",
+  ] },
+  coffee: { name: "CAFFÈ", dur: 5, fav: "dada", glow: "#cfd8dc", rows: [
+    "..s..s....",
+    ".s..s.....",
+    "..s..s....",
+    "kkkkkkkk..",
+    "kWWWWWWkkk",
+    "kWccccWk.k",
+    "kWWWWWWkkk",
+    ".kWWWWk...",
+    "kkkkkkkkk.",
+  ] },
+  cocktail: { name: "COCKTAIL", dur: 8, fav: "andrea", glow: "#f7a8b8", rows: [
+    "kkkkkkkkkk",
+    ".kPPPPPPk.",
+    "..kPpPPk..",
+    "...kPPk...",
+    "....kk....",
+    "....kk....",
+    "....kk....",
+    "..kkkkkk..",
+  ] },
+  magnet: { name: "CALAMITA", dur: 8, fav: "matteo", glow: "#ff8a7a", rows: [
+    ".NNNNNNNN.",
+    "NNnNNNNNNN",
+    "NNN....NNN",
+    "NNN....NNN",
+    "NNN....NNN",
+    "AAA....AAA",
+    "AAA....AAA",
+  ] },
+};
+const POWER_COLORS = { k: "#1a1210", w: "#fff3dc", G: "#f2a531", g: "#ffd27a", s: "#cfd8dc", W: "#f5f2ec", c: "#5a3218",
+  P: "#e8607a", p: "#f7c0cc", N: "#d0392b", n: "#ff8a7a", A: "#dfe6ea" };
+const powerSprites = {};
+for (const [id, pw] of Object.entries(POWERS)) {
+  const c = document.createElement("canvas"); c.width = 10; c.height = pw.rows.length;
+  const g = c.getContext("2d");
+  pw.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (POWER_COLORS[ch]) { g.fillStyle = POWER_COLORS[ch]; g.fillRect(x, y, 1, 1); } }));
+  powerSprites[id] = c;
+}
+const POWER_FROM = 10;              // no power-ups before 10 points
+const POWER_GAP = [12, 16];         // one every 12–15 columns
+const SLOW = 0.6;                   // coffee: the bar scrolls at 60% speed
+const GHOST = 1.2;                  // seconds you can pass through columns after the mug breaks
 
 // ---------- Characters: pixel sprites drawn from the photo behind the bar ----------
 // k outline, s skin, h hair, H hair highlight, g glasses frame, w white, e pupil, m mouth,
@@ -674,6 +734,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------- Game state ----------
 let state, player, cols, foods, pops, score, t, particles, shake, flash, newRecord;
 let level, cleared, combo, banner, nearMiss;
+let power, shield, ghost, slowF, powerIn;   // active timed power-up, mug hits left, pass-through time, speed factor, columns to the next one
 let scroll = 0;
 
 function reset() {
@@ -693,11 +754,15 @@ function reset() {
   combo = 0;
   banner = null;
   nearMiss = [];
+  power = null; shield = 0; ghost = 0; slowF = 1;
+  powerIn = nextPowerGap();
   if (typeof hideBoss === "function") hideBoss(false);
   for (let i = 0; i < 3; i++) addCol(W + 40 + i * SPACING);
 }
 
-const speed = () => SPEED + level * SPEED_STEP;
+const speed = () => (SPEED + level * SPEED_STEP) * slowF;
+const nextPowerGap = () => POWER_GAP[0] + Math.floor(Math.random() * (POWER_GAP[1] - POWER_GAP[0]));
+const favBoost = kind => POWERS[kind].fav === saved.char;
 
 function addCol(x) {
   const gap = GAP - level * GAP_STEP;
@@ -705,11 +770,34 @@ function addCol(x) {
   const col = { x, gap, top: Math.round(min + Math.random() * (max - min)), passed: false };
   const prev = cols[cols.length - 1];
   // A snack halfway between two columns, on the line between their openings (a little off it, to make you work).
-  if (prev && Math.random() < FOOD_CHANCE) {
-    const midY = (prev.top + prev.gap / 2 + col.top + col.gap / 2) / 2 + (Math.random() - 0.5) * 24;
-    foods.push({ x: (prev.x + COL_W + x) / 2 - 5, y: Math.round(midY), kind: Math.random() < 0.5 ? "burger" : "fries" });
+  if (prev && state === "play") powerIn--;
+  const isPower = prev && state === "play" && score >= POWER_FROM && powerIn <= 0;
+  if (prev && (isPower || Math.random() < FOOD_CHANCE)) {
+    const midY = (prev.top + prev.gap / 2 + col.top + col.gap / 2) / 2 + (Math.random() - 0.5) * (isPower ? 12 : 24);
+    const f = { x: (prev.x + COL_W + x) / 2 - 5, y: Math.round(midY), kind: Math.random() < 0.5 ? "burger" : "fries" };
+    if (isPower) { f.power = pick(Object.keys(POWERS)); powerIn = nextPowerGap(); }
+    foods.push(f);
   }
   cols.push(col);
+}
+
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+function takePower(kind, x, y) {
+  const pw = POWERS[kind], fav = favBoost(kind);
+  if (kind === "beer") shield = fav ? 2 : 1;
+  else { const total = pw.dur * (fav ? 1.5 : 1); power = { kind, left: total, total }; }
+  pops.push({ x: x + 5, y: y - 4, text: pw.name + (fav ? " +" : "!"), life: 1.1 });
+  [784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, 0.06, "triangle", 0.05, i * 0.05));
+  for (let i = 0; i < 10; i++) particles.push({ x: x + 5, y: y + 4, vx: (Math.random() - 0.5) * 120, vy: -50 - Math.random() * 80, life: 0.5, color: pw.glow });
+}
+// The beer mug takes the hit: glass flies, and for a moment you pass through the columns.
+function breakMug() {
+  shield--; ghost = GHOST;
+  noise(0.12, 0.1); tone(1568, 392, 0.25, "triangle", 0.06);
+  if (!reduceMotion) flash = 0.5;
+  for (let i = 0; i < 12; i++) particles.push({ x: PLAYER_X, y: player.y, vx: (Math.random() - 0.5) * 160, vy: -40 - Math.random() * 120, life: 0.6, color: i % 2 ? PAL.glassware : "#f2a531" });
+  pops.push({ x: PLAYER_X + 10, y: player.y - 14, text: "SALVO!", life: 0.9 });
 }
 
 function flap() {
@@ -753,6 +841,12 @@ function update(dt) {
     return;
   }
 
+  if (power) { power.left -= dt; if (power.left <= 0) { power = null; tone(660, 330, 0.15, "square", 0.04); } }
+  ghost = Math.max(0, ghost - dt);
+  slowF += ((power && power.kind === "coffee" ? SLOW : 1) - slowF) * Math.min(1, dt * 4);
+  const x2 = power && power.kind === "cocktail" ? 2 : 1;
+  if (power && Math.random() < dt * 8) particles.push({ x: PLAYER_X - 6 + Math.random() * 12, y: player.y - 10, vx: -20, vy: -30, life: 0.4, color: POWERS[power.kind].glow });
+
   player.vy = Math.min(MAX_FALL, player.vy + GRAVITY * dt);
   player.y += player.vy * dt;
   player.tilt = player.vy < 0 ? -0.35 : Math.min(Math.PI / 2, player.tilt + dt * 3.2);
@@ -761,7 +855,8 @@ function update(dt) {
   for (const c of cols) {
     c.x -= speed() * dt;
     if (!c.passed && c.x + COL_W < PLAYER_X - 5) {
-      c.passed = true; score++; cleared++; sfx.point();
+      c.passed = true; score += x2; cleared++; sfx.point();
+      if (x2 > 1) pops.push({ x: PLAYER_X, y: player.y - 16, text: "+2", life: 0.6 });
       if (cleared % LEVEL_EVERY === 0 && level < MAX_LEVEL) {
         level++;
         banner = { text: LEVEL_NAMES[level - 1], life: 1.8 };
@@ -773,11 +868,21 @@ function update(dt) {
 
   for (const f of foods) {
     f.x -= speed() * dt;
-    if (!f.taken && PLAYER_X + 6 > f.x && PLAYER_X - 6 < f.x + 10 && player.y + 8 > f.y && player.y - 8 < f.y + 9) {
+    if (power && power.kind === "magnet" && !f.power && !f.taken && f.x < PLAYER_X + 70 && f.x + 10 > PLAYER_X - 6) {
+      const k = Math.min(1, dt * 7);   // snacks within reach are pulled toward you
+      f.y += (player.y - 4 - f.y) * k;
+      f.x += (PLAYER_X - 5 - f.x) * k * 0.6;
+    }
+    if (!f.taken && f.power && PLAYER_X + 7 > f.x && PLAYER_X - 7 < f.x + 10 && player.y + 9 > f.y && player.y - 9 < f.y + 9) {
+      f.taken = true;
+      takePower(f.power, f.x, f.y);
+      continue;
+    }
+    if (!f.taken && !f.power && PLAYER_X + 6 > f.x && PLAYER_X - 6 < f.x + 10 && player.y + 8 > f.y && player.y - 8 < f.y + 9) {
       f.taken = true;
       combo++;
       const mult = Math.min(combo, MAX_COMBO);
-      const pts = FOOD[f.kind].points * mult;
+      const pts = FOOD[f.kind].points * mult * x2;
       score += pts;
       sfx.bonus();
       if (mult > 1) tone(1568 + mult * 120, 1568 + mult * 120, 0.08, "square", 0.04, 0.12);
@@ -786,7 +891,7 @@ function update(dt) {
     }
   }
   for (const f of foods) {
-    if (!f.taken && !f.missed && f.x + 10 < PLAYER_X - 6) {   // flew past a snack: the combo is over
+    if (!f.taken && !f.missed && !f.power && f.x + 10 < PLAYER_X - 6) {   // flew past a snack: the combo is over
       f.missed = true;
       if (combo >= 2) { sfx.comboLost(); pops.push({ x: PLAYER_X + 10, y: player.y - 14, text: "COMBO PERSA", life: 0.9 }); }
       combo = 0;
@@ -796,7 +901,14 @@ function update(dt) {
   for (const p of pops) { p.y -= 20 * dt; p.life -= dt; }
   pops = pops.filter(p => p.life > 0);
 
-  if (player.y + 9 > COUNTER_Y || hitsCol()) crash();
+  if (player.y + 9 > COUNTER_Y) {
+    if (ghost > 0 || shield > 0) {      // the mug saves you from the counter too: bounce back up
+      if (ghost <= 0) breakMug();
+      player.y = COUNTER_Y - 9; player.vy = FLAP;
+    } else crash();
+  } else if (ghost <= 0 && hitsCol()) {
+    if (shield > 0) breakMug(); else crash();
+  }
 }
 
 function hitsCol() {
@@ -807,6 +919,7 @@ function hitsCol() {
 
 function crash() {
   state = "over";
+  power = null; shield = 0; ghost = 0; slowF = 1;
   t = 0;
   sfx.hit();
   if (!reduceMotion) { shake = 0.3; flash = 1; }
@@ -1201,11 +1314,25 @@ function rank(n) {
   return { name: "IN PROVA", color: null };
 }
 
+// Active power-ups, on the front of the counter: icon and time left, plus the mug if you have one.
+function drawPowerHud() {
+  if (power) {
+    const pw = POWERS[power.kind], frac = power.left / power.total;
+    const blink = power.left < 1.5 && Math.floor(t * 8) % 2;
+    ctx.drawImage(powerSprites[power.kind], 6, 226);
+    panel(20, 228, 74, 8);
+    if (!blink) px(22, 230, Math.max(1, Math.round(70 * frac)), 4, pw.glow);
+    text(power.kind === "cocktail" ? "x2" : power.kind === "coffee" ? "LENTO" : "SNACK", 98, 228, 8, pw.glow, "left");
+  }
+  for (let i = 0; i < shield; i++) ctx.drawImage(powerSprites.beer, 6 + i * 12, power ? 240 : 226);
+}
+
 function drawHud() {
   if (state === "play") {
     text(String(score), W / 2, 50, 16);
     if (combo >= 2) text("COMBO x" + Math.min(combo, MAX_COMBO), W / 2, 72, 8, PAL.lamp);
     if (banner && Math.floor(banner.life * 6) % 2 === 0) text(banner.text, W / 2, 96, 10, PAL.neon);
+    drawPowerHud();
   }
   if (state === "ready" && startEl.hidden) {
     text("PRONTI?", W / 2, 64, 16, PAL.lamp);
@@ -1235,8 +1362,27 @@ function render() {
   if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 6), Math.round((Math.random() - 0.5) * 6));
   drawBackground();
   cols.forEach(drawCol);
-  for (const f of foods) ctx.drawImage(foodSprites[f.kind], Math.round(f.x), Math.round(f.y + Math.sin(t * 5 + f.x * 0.1) * 1.5));
-  drawPlayer(saved.char, PLAYER_X, player.y, player.tilt, state === "play" && player.vy < 0);
+  for (const f of foods) {
+    const y = Math.round(f.y + Math.sin(t * 5 + f.x * 0.1) * 1.5);
+    if (f.power) {   // power-ups glow and sparkle so they stand out from the snacks
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 8);
+      ctx.fillStyle = POWERS[f.power].glow;
+      ctx.beginPath(); ctx.arc(Math.round(f.x) + 5, y + 4, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      const a = t * 4;
+      px(f.x + 5 + Math.cos(a) * 10, y + 4 + Math.sin(a) * 10, 1, 1, PAL.white);
+      px(f.x + 5 - Math.cos(a) * 10, y + 4 - Math.sin(a) * 10, 1, 1, PAL.white);
+      ctx.drawImage(powerSprites[f.power], Math.round(f.x), y);
+    } else ctx.drawImage(foodSprites[f.kind], Math.round(f.x), y);
+  }
+  if (!(ghost > 0 && Math.floor(t * 16) % 2)) drawPlayer(saved.char, PLAYER_X, player.y, player.tilt, state === "play" && player.vy < 0);
+  if (shield > 0 && state === "play") {   // a golden bubble around you while the mug is up
+    ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 6);
+    ctx.strokeStyle = PAL.gold; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(PLAYER_X + 0.5, Math.round(player.y) + 0.5, 13, 0, Math.PI * 2); ctx.stroke();
+    if (shield > 1) { ctx.beginPath(); ctx.arc(PLAYER_X + 0.5, Math.round(player.y) + 0.5, 15, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
   for (const p of particles) px(p.x, p.y, 2, 2, p.color);
   ctx.restore();
   if (flash > 0) { ctx.globalAlpha = flash * 0.8; px(0, 0, W, H, PAL.white); ctx.globalAlpha = 1; }
