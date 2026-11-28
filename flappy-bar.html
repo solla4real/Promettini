@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flappy Bar</title>
+<meta name="description" content="Vola tra le colonne del Baratie e scala la classifica con i colleghi.">
+<!-- Link preview (WhatsApp, Telegram, ...): title, text and the pixel Baratie sign -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Flappy Bar">
+<meta property="og:description" content="Vola tra le colonne del Baratie e scala la classifica con i colleghi.">
+<meta property="og:url" content="https://solla4real.github.io/Promettini/flappy-bar.html">
+<meta property="og:image" content="https://solla4real.github.io/Promettini/anteprima.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="L'insegna pixel del Baratie e i quattro camerieri di Flappy Bar in volo con i vassoi">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
 <style>
@@ -304,6 +316,7 @@
   <button type="button" class="pix-btn" id="sfx-btn" aria-pressed="true">EFFETTI SÌ</button>
 </div>
 <p class="note">Tocca, clicca o premi <kbd>SPAZIO</kbd> per volare.</p>
+<p class="note">Potenziamenti (dai 10 punti): <b>Boccale</b> ti salva da un urto · <b>Caffè</b> rallenta il bar · <b>Cocktail</b> punti x2 · <b>Calamita</b> attira gli snack. Il preferito del tuo personaggio dura di più: Andrea il Cocktail, Dada il Caffè, Matteo la Calamita, Nick il Boccale (regge due urti).</p>
 <section class="board" aria-labelledby="board-title">
   <h2 id="board-title">CLASSIFICA DEL BARATIE</h2>
   <p class="board-status" id="board-status">Collegamento alla classifica…</p>
@@ -331,13 +344,17 @@ const LEVEL_NAMES = ["ORA DI PUNTA!", "PIENONE!", "SABATO SERA!", "ULTIMO GIRO!"
 const MAX_COMBO = 4;   // snack multiplier cap: x2, x3, x4
 // Now and then Matteo, one of the bosses, shows up at the end of a run to comment on it.
 const BOSS_CHANCE = 1;   // he turns up after every run
-function bossLine(n) {
-  if (n < 50) return "Dopo questo turno puoi anche rimanere a casa.";
-  if (n < 150) return "Portami una Spaceman prima che mi arrabbio.";
-  if (n < 350) return "Insomma, potevi anche fare di più.";
-  if (n < 400) return "Io avrei saputo farlo meglio, vedi tu!";
-  return "Sei quasi bravo quanto me.";
-}
+// What he says and how he looks, by score. Raised by about 1.5x when power-ups arrived (they push scores up).
+const BOSS_TIERS = [
+  { below: 75,  mood: "angry",   line: "Dopo questo turno puoi anche rimanere a casa." },
+  { below: 200, mood: "annoyed", line: "Portami una Spaceman prima che mi arrabbio." },
+  { below: 450, mood: "meh",     line: "Insomma, potevi anche fare di più." },
+  { below: 600, mood: "smirk",   line: "Io avrei saputo farlo meglio, vedi tu!" },
+  { below: 800, mood: "smirk",   line: "Sei quasi bravo quanto me." },
+  { below: Infinity, mood: "smirk", line: "Va bene, va bene... il turno di domani è tuo." },
+];
+const bossTier = n => BOSS_TIERS.find(b => n < b.below);
+const bossLine = n => bossTier(n).line;
 const BOSS_STAY_MS = 3400;
 let bossTimer = null, bossLeaveTimer = null;
 
@@ -417,6 +434,65 @@ for (const [id, f] of Object.entries(FOOD)) {
   foodSprites[id] = c;
 }
 const FOOD_CHANCE = 0.45;   // chance of a snack floating between two columns
+
+// ---------- Power-ups: they take a snack's place now and then ----------
+// Each character has a favourite: it lasts 50% longer (Nick's beer mug takes two hits instead of one).
+const POWERS = {
+  beer: { name: "BOCCALE", fav: "nick", glow: "#f2c14b", rows: [
+    ".wwwwww...",
+    "wwwwwwww..",
+    "kGGGGGGkk.",
+    "kGgGGGGk.k",
+    "kGgGGGGk.k",
+    "kGgGGGGk.k",
+    "kGgGGGGkk.",
+    "kGGGGGGk..",
+    ".kkkkkk...",
+  ] },
+  coffee: { name: "CAFFÈ", dur: 5, fav: "dada", glow: "#cfd8dc", rows: [
+    "..s..s....",
+    ".s..s.....",
+    "..s..s....",
+    "kkkkkkkk..",
+    "kWWWWWWkkk",
+    "kWccccWk.k",
+    "kWWWWWWkkk",
+    ".kWWWWk...",
+    "kkkkkkkkk.",
+  ] },
+  cocktail: { name: "COCKTAIL", dur: 8, fav: "andrea", glow: "#f7a8b8", rows: [
+    "kkkkkkkkkk",
+    ".kPPPPPPk.",
+    "..kPpPPk..",
+    "...kPPk...",
+    "....kk....",
+    "....kk....",
+    "....kk....",
+    "..kkkkkk..",
+  ] },
+  magnet: { name: "CALAMITA", dur: 8, fav: "matteo", glow: "#ff8a7a", rows: [
+    ".NNNNNNNN.",
+    "NNnNNNNNNN",
+    "NNN....NNN",
+    "NNN....NNN",
+    "NNN....NNN",
+    "AAA....AAA",
+    "AAA....AAA",
+  ] },
+};
+const POWER_COLORS = { k: "#1a1210", w: "#fff3dc", G: "#f2a531", g: "#ffd27a", s: "#cfd8dc", W: "#f5f2ec", c: "#5a3218",
+  P: "#e8607a", p: "#f7c0cc", N: "#d0392b", n: "#ff8a7a", A: "#dfe6ea" };
+const powerSprites = {};
+for (const [id, pw] of Object.entries(POWERS)) {
+  const c = document.createElement("canvas"); c.width = 10; c.height = pw.rows.length;
+  const g = c.getContext("2d");
+  pw.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (POWER_COLORS[ch]) { g.fillStyle = POWER_COLORS[ch]; g.fillRect(x, y, 1, 1); } }));
+  powerSprites[id] = c;
+}
+const POWER_FROM = 10;              // no power-ups before 10 points
+const POWER_GAP = [12, 16];         // one every 12–15 columns
+const SLOW = 0.6;                   // coffee: the bar scrolls at 60% speed
+const GHOST = 1.2;                  // seconds you can pass through columns after the mug breaks
 
 // ---------- Characters: pixel sprites drawn from the photo behind the bar ----------
 // k outline, s skin, h hair, H hair highlight, g glasses frame, w white, e pupil, m mouth,
@@ -511,12 +587,13 @@ SPRITES.nick = [
   "...kcccccccccccck.",
   "....kkkkkkkkkkkk..",
 ];
-// unlock = best score (on any character) needed to play as them.
+// unlock = best score (on any character) needed to play as them. Raised when power-ups arrived;
+// whoever had reached the old thresholds keeps the character (see OLD_UNLOCK below).
 const CHARACTERS = {
   andrea: { name: "Andrea", unlock: 0,   colors: { h: "#3b2a21", H: "#5a4232", c: "#f5f2ec", p: "#1e1b1a", g: "#cfe3ea" } },
-  dada:   { name: "Dada",   unlock: 100, colors: { C: "#7a5530", h: "#b48a5c", H: "#e0bd8a", c: "#1f1f24", p: "#d9dde0", g: "#cfe3ea" } },
-  nick:   { name: "Nick",   unlock: 300, ox: 2, colors: { h: "#1e1612", c: "#151418", p: "#151418", q: "#1c1b20", Q: "#3a3942", y: "#b08d57", o: "#2a2a2e", r: "#d0d6da" } },
-  matteo: { name: "Matteo", unlock: 400, colors: { u: "#c9946f", h: "#241813", H: "#4a3428", c: "#151418", p: "#151418", g: "#cfe3ea" } },
+  dada:   { name: "Dada",   unlock: 150, colors: { C: "#7a5530", h: "#b48a5c", H: "#e0bd8a", c: "#1f1f24", p: "#d9dde0", g: "#cfe3ea" } },
+  nick:   { name: "Nick",   unlock: 400, ox: 2, colors: { h: "#1e1612", c: "#151418", p: "#151418", q: "#1c1b20", Q: "#3a3942", y: "#b08d57", o: "#2a2a2e", r: "#d0d6da" } },
+  matteo: { name: "Matteo", unlock: 600, colors: { u: "#c9946f", h: "#241813", H: "#4a3428", c: "#151418", p: "#151418", g: "#cfe3ea" } },
 };
 const BASE_COLORS = { k: PAL.outline, s: "#f2c6a0", S: "#d9a27c", w: PAL.white, e: "#1a1210", m: "#5a1a1a", t: "#e8607a", b: "#f08a7a" };
 
@@ -527,12 +604,7 @@ const MATTEO_MOODS = {
   meh: { rows: { 12: "khssssssssssssk.", 13: ".kuuuukkkuuuuk.." } },
   smirk: { rows: { 5: "khhsshsssshhhsk.", 6: "khshhhssssssssk.", 7: "khssssssssssssk.", 8: "khsskksssskkssk.", 12: "khssssssssskssk.", 13: ".kuuuuukkkkuuk.." } }
 };
-function matteoMood(score) {
-  if (score < 50) return "angry";
-  if (score < 150) return "annoyed";
-  if (score < 350) return "meh";
-  return "smirk";
-}
+const matteoMood = score => bossTier(score).mood;
 
 // Each sprite (and each of Matteo's moods) is rendered once into a small offscreen canvas.
 const spriteCache = {};
@@ -556,6 +628,14 @@ let saved = { char: "andrea", best: { andrea: 0, dada: 0 }, music: true, sfx: tr
 try { Object.assign(saved, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) {}
 if (saved.muted) { saved.music = saved.sfx = false; delete saved.muted; }   // older single audio switch
 saved.best = Object.assign(Object.fromEntries(Object.keys(CHARACTERS).map(id => [id, 0])), saved.best);
+// Characters once unlocked stay unlocked, even when the thresholds go up. Records made before the
+// thresholds were raised count against the old ones.
+const OLD_UNLOCK = { dada: 100, nick: 300, matteo: 400 };
+saved.unlocked = saved.unlocked || {};
+if (!saved.unlockV) {   // once per browser, for the records it already had
+  for (const id in OLD_UNLOCK) if (Math.max(...Object.values(saved.best)) >= OLD_UNLOCK[id]) saved.unlocked[id] = true;
+  saved.unlockV = 2;
+}
 const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) {} };
 let best = 0;
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -674,6 +754,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------- Game state ----------
 let state, player, cols, foods, pops, score, t, particles, shake, flash, newRecord;
 let level, cleared, combo, banner, nearMiss;
+let power, shield, ghost, slowF, powerIn;   // active timed power-up, mug hits left, pass-through time, speed factor, columns to the next one
 let scroll = 0;
 
 function reset() {
@@ -693,11 +774,15 @@ function reset() {
   combo = 0;
   banner = null;
   nearMiss = [];
+  power = null; shield = 0; ghost = 0; slowF = 1;
+  powerIn = nextPowerGap();
   if (typeof hideBoss === "function") hideBoss(false);
   for (let i = 0; i < 3; i++) addCol(W + 40 + i * SPACING);
 }
 
-const speed = () => SPEED + level * SPEED_STEP;
+const speed = () => (SPEED + level * SPEED_STEP) * slowF;
+const nextPowerGap = () => POWER_GAP[0] + Math.floor(Math.random() * (POWER_GAP[1] - POWER_GAP[0]));
+const favBoost = kind => POWERS[kind].fav === saved.char;
 
 function addCol(x) {
   const gap = GAP - level * GAP_STEP;
@@ -705,11 +790,34 @@ function addCol(x) {
   const col = { x, gap, top: Math.round(min + Math.random() * (max - min)), passed: false };
   const prev = cols[cols.length - 1];
   // A snack halfway between two columns, on the line between their openings (a little off it, to make you work).
-  if (prev && Math.random() < FOOD_CHANCE) {
-    const midY = (prev.top + prev.gap / 2 + col.top + col.gap / 2) / 2 + (Math.random() - 0.5) * 24;
-    foods.push({ x: (prev.x + COL_W + x) / 2 - 5, y: Math.round(midY), kind: Math.random() < 0.5 ? "burger" : "fries" });
+  if (prev && state === "play") powerIn--;
+  const isPower = prev && state === "play" && score >= POWER_FROM && powerIn <= 0;
+  if (prev && (isPower || Math.random() < FOOD_CHANCE)) {
+    const midY = (prev.top + prev.gap / 2 + col.top + col.gap / 2) / 2 + (Math.random() - 0.5) * (isPower ? 12 : 24);
+    const f = { x: (prev.x + COL_W + x) / 2 - 5, y: Math.round(midY), kind: Math.random() < 0.5 ? "burger" : "fries" };
+    if (isPower) { f.power = pick(Object.keys(POWERS)); powerIn = nextPowerGap(); }
+    foods.push(f);
   }
   cols.push(col);
+}
+
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+function takePower(kind, x, y) {
+  const pw = POWERS[kind], fav = favBoost(kind);
+  if (kind === "beer") shield = fav ? 2 : 1;
+  else { const total = pw.dur * (fav ? 1.5 : 1); power = { kind, left: total, total }; }
+  pops.push({ x: x + 5, y: y - 4, text: pw.name + (fav ? " +" : "!"), life: 1.1 });
+  [784, 1047, 1319, 1568, 2093].forEach((f, i) => tone(f, f, 0.06, "triangle", 0.05, i * 0.05));
+  for (let i = 0; i < 10; i++) particles.push({ x: x + 5, y: y + 4, vx: (Math.random() - 0.5) * 120, vy: -50 - Math.random() * 80, life: 0.5, color: pw.glow });
+}
+// The beer mug takes the hit: glass flies, and for a moment you pass through the columns.
+function breakMug() {
+  shield--; ghost = GHOST;
+  noise(0.12, 0.1); tone(1568, 392, 0.25, "triangle", 0.06);
+  if (!reduceMotion) flash = 0.5;
+  for (let i = 0; i < 12; i++) particles.push({ x: PLAYER_X, y: player.y, vx: (Math.random() - 0.5) * 160, vy: -40 - Math.random() * 120, life: 0.6, color: i % 2 ? PAL.glassware : "#f2a531" });
+  pops.push({ x: PLAYER_X + 10, y: player.y - 14, text: "SALVO!", life: 0.9 });
 }
 
 function flap() {
@@ -753,6 +861,12 @@ function update(dt) {
     return;
   }
 
+  if (power) { power.left -= dt; if (power.left <= 0) { power = null; tone(660, 330, 0.15, "square", 0.04); } }
+  ghost = Math.max(0, ghost - dt);
+  slowF += ((power && power.kind === "coffee" ? SLOW : 1) - slowF) * Math.min(1, dt * 4);
+  const x2 = power && power.kind === "cocktail" ? 2 : 1;
+  if (power && Math.random() < dt * 8) particles.push({ x: PLAYER_X - 6 + Math.random() * 12, y: player.y - 10, vx: -20, vy: -30, life: 0.4, color: POWERS[power.kind].glow });
+
   player.vy = Math.min(MAX_FALL, player.vy + GRAVITY * dt);
   player.y += player.vy * dt;
   player.tilt = player.vy < 0 ? -0.35 : Math.min(Math.PI / 2, player.tilt + dt * 3.2);
@@ -761,7 +875,8 @@ function update(dt) {
   for (const c of cols) {
     c.x -= speed() * dt;
     if (!c.passed && c.x + COL_W < PLAYER_X - 5) {
-      c.passed = true; score++; cleared++; sfx.point();
+      c.passed = true; score += x2; cleared++; sfx.point();
+      if (x2 > 1) pops.push({ x: PLAYER_X, y: player.y - 16, text: "+2", life: 0.6 });
       if (cleared % LEVEL_EVERY === 0 && level < MAX_LEVEL) {
         level++;
         banner = { text: LEVEL_NAMES[level - 1], life: 1.8 };
@@ -773,11 +888,21 @@ function update(dt) {
 
   for (const f of foods) {
     f.x -= speed() * dt;
-    if (!f.taken && PLAYER_X + 6 > f.x && PLAYER_X - 6 < f.x + 10 && player.y + 8 > f.y && player.y - 8 < f.y + 9) {
+    if (power && power.kind === "magnet" && !f.power && !f.taken && f.x < PLAYER_X + 70 && f.x + 10 > PLAYER_X - 6) {
+      const k = Math.min(1, dt * 7);   // snacks within reach are pulled toward you
+      f.y += (player.y - 4 - f.y) * k;
+      f.x += (PLAYER_X - 5 - f.x) * k * 0.6;
+    }
+    if (!f.taken && f.power && PLAYER_X + 7 > f.x && PLAYER_X - 7 < f.x + 10 && player.y + 9 > f.y && player.y - 9 < f.y + 9) {
+      f.taken = true;
+      takePower(f.power, f.x, f.y);
+      continue;
+    }
+    if (!f.taken && !f.power && PLAYER_X + 6 > f.x && PLAYER_X - 6 < f.x + 10 && player.y + 8 > f.y && player.y - 8 < f.y + 9) {
       f.taken = true;
       combo++;
       const mult = Math.min(combo, MAX_COMBO);
-      const pts = FOOD[f.kind].points * mult;
+      const pts = FOOD[f.kind].points * mult * x2;
       score += pts;
       sfx.bonus();
       if (mult > 1) tone(1568 + mult * 120, 1568 + mult * 120, 0.08, "square", 0.04, 0.12);
@@ -786,7 +911,7 @@ function update(dt) {
     }
   }
   for (const f of foods) {
-    if (!f.taken && !f.missed && f.x + 10 < PLAYER_X - 6) {   // flew past a snack: the combo is over
+    if (!f.taken && !f.missed && !f.power && f.x + 10 < PLAYER_X - 6) {   // flew past a snack: the combo is over
       f.missed = true;
       if (combo >= 2) { sfx.comboLost(); pops.push({ x: PLAYER_X + 10, y: player.y - 14, text: "COMBO PERSA", life: 0.9 }); }
       combo = 0;
@@ -796,7 +921,14 @@ function update(dt) {
   for (const p of pops) { p.y -= 20 * dt; p.life -= dt; }
   pops = pops.filter(p => p.life > 0);
 
-  if (player.y + 9 > COUNTER_Y || hitsCol()) crash();
+  if (player.y + 9 > COUNTER_Y) {
+    if (ghost > 0 || shield > 0) {      // the mug saves you from the counter too: bounce back up
+      if (ghost <= 0) breakMug();
+      player.y = COUNTER_Y - 9; player.vy = FLAP;
+    } else crash();
+  } else if (ghost <= 0 && hitsCol()) {
+    if (shield > 0) breakMug(); else crash();
+  }
 }
 
 function hitsCol() {
@@ -807,6 +939,7 @@ function hitsCol() {
 
 function crash() {
   state = "over";
+  power = null; shield = 0; ghost = 0; slowF = 1;
   t = 0;
   sfx.hit();
   if (!reduceMotion) { shake = 0.3; flash = 1; }
@@ -819,7 +952,7 @@ function crash() {
       life: 0.6 + Math.random() * 0.6, color: colors[i % colors.length],
     });
   }
-  const everBefore = bestEver();
+  const lockedBefore = Object.keys(CHARACTERS).filter(id => !isUnlocked(id));
   if (score > best) {
     best = score;
     newRecord = true;
@@ -828,8 +961,10 @@ function crash() {
     sfx.record();
   }
   const everNow = bestEver();
-  const justUnlocked = Object.values(CHARACTERS).filter(c => c.unlock > everBefore && c.unlock <= everNow);
-  const nextLock = Object.values(CHARACTERS).filter(c => c.unlock > everNow).sort((a, b) => a.unlock - b.unlock)[0];
+  const justUnlocked = lockedBefore.filter(isUnlocked).map(id => CHARACTERS[id]);
+  for (const id of Object.keys(CHARACTERS)) if (isUnlocked(id)) saved.unlocked[id] = true;
+  persist();
+  const nextLock = Object.keys(CHARACTERS).filter(id => !isUnlocked(id)).map(id => CHARACTERS[id]).sort((a, b) => a.unlock - b.unlock)[0];
   // "So close": the nearest rival just above you on the leaderboard, else your own record.
   const rival = board.rivalAbove(score);
   const pts = n => n === 1 ? "1 PUNTO" : n + " PUNTI";
@@ -1193,12 +1328,26 @@ function capMedal(cx, cy, color) {
   px(cx - 4, cy - 6, 3, 2, "rgba(255, 255, 255, 0.6)");
 }
 
+// Ranks at the end of a run, raised by about 1.5x with the power-ups.
 function rank(n) {
-  if (n >= 300) return { name: "LEGGENDA", color: PAL.neon };
-  if (n >= 150) return { name: "CAPO SALA", color: PAL.gold };
-  if (n >= 75) return { name: "CAMERIERE", color: PAL.silver };
-  if (n >= 25) return { name: "APPRENDISTA", color: PAL.bronze };
+  if (n >= 450) return { name: "LEGGENDA", color: PAL.neon };
+  if (n >= 225) return { name: "CAPO SALA", color: PAL.gold };
+  if (n >= 110) return { name: "CAMERIERE", color: PAL.silver };
+  if (n >= 40) return { name: "APPRENDISTA", color: PAL.bronze };
   return { name: "IN PROVA", color: null };
+}
+
+// Active power-ups, on the front of the counter: icon and time left, plus the mug if you have one.
+function drawPowerHud() {
+  if (power) {
+    const pw = POWERS[power.kind], frac = power.left / power.total;
+    const blink = power.left < 1.5 && Math.floor(t * 8) % 2;
+    ctx.drawImage(powerSprites[power.kind], 6, 226);
+    panel(20, 228, 74, 8);
+    if (!blink) px(22, 230, Math.max(1, Math.round(70 * frac)), 4, pw.glow);
+    text(power.kind === "cocktail" ? "x2" : power.kind === "coffee" ? "LENTO" : "SNACK", 98, 228, 8, pw.glow, "left");
+  }
+  for (let i = 0; i < shield; i++) ctx.drawImage(powerSprites.beer, 6 + i * 12, power ? 240 : 226);
 }
 
 function drawHud() {
@@ -1206,6 +1355,7 @@ function drawHud() {
     text(String(score), W / 2, 50, 16);
     if (combo >= 2) text("COMBO x" + Math.min(combo, MAX_COMBO), W / 2, 72, 8, PAL.lamp);
     if (banner && Math.floor(banner.life * 6) % 2 === 0) text(banner.text, W / 2, 96, 10, PAL.neon);
+    drawPowerHud();
   }
   if (state === "ready" && startEl.hidden) {
     text("PRONTI?", W / 2, 64, 16, PAL.lamp);
@@ -1235,8 +1385,27 @@ function render() {
   if (shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 6), Math.round((Math.random() - 0.5) * 6));
   drawBackground();
   cols.forEach(drawCol);
-  for (const f of foods) ctx.drawImage(foodSprites[f.kind], Math.round(f.x), Math.round(f.y + Math.sin(t * 5 + f.x * 0.1) * 1.5));
-  drawPlayer(saved.char, PLAYER_X, player.y, player.tilt, state === "play" && player.vy < 0);
+  for (const f of foods) {
+    const y = Math.round(f.y + Math.sin(t * 5 + f.x * 0.1) * 1.5);
+    if (f.power) {   // power-ups glow and sparkle so they stand out from the snacks
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(t * 8);
+      ctx.fillStyle = POWERS[f.power].glow;
+      ctx.beginPath(); ctx.arc(Math.round(f.x) + 5, y + 4, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      const a = t * 4;
+      px(f.x + 5 + Math.cos(a) * 10, y + 4 + Math.sin(a) * 10, 1, 1, PAL.white);
+      px(f.x + 5 - Math.cos(a) * 10, y + 4 - Math.sin(a) * 10, 1, 1, PAL.white);
+      ctx.drawImage(powerSprites[f.power], Math.round(f.x), y);
+    } else ctx.drawImage(foodSprites[f.kind], Math.round(f.x), y);
+  }
+  if (!(ghost > 0 && Math.floor(t * 16) % 2)) drawPlayer(saved.char, PLAYER_X, player.y, player.tilt, state === "play" && player.vy < 0);
+  if (shield > 0 && state === "play") {   // a golden bubble around you while the mug is up
+    ctx.globalAlpha = 0.55 + 0.15 * Math.sin(t * 6);
+    ctx.strokeStyle = PAL.gold; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(PLAYER_X + 0.5, Math.round(player.y) + 0.5, 13, 0, Math.PI * 2); ctx.stroke();
+    if (shield > 1) { ctx.beginPath(); ctx.arc(PLAYER_X + 0.5, Math.round(player.y) + 0.5, 15, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
   for (const p of particles) px(p.x, p.y, 2, 2, p.color);
   ctx.restore();
   if (flash > 0) { ctx.globalAlpha = flash * 0.8; px(0, 0, W, H, PAL.white); ctx.globalAlpha = 1; }
@@ -1266,7 +1435,7 @@ function bestEver() {
   const remote = typeof board !== "undefined" ? board.myBest() : 0;
   return Math.max(remote, ...Object.values(saved.best));
 }
-const isUnlocked = id => bestEver() >= CHARACTERS[id].unlock;
+const isUnlocked = id => !!saved.unlocked[id] || bestEver() >= CHARACTERS[id].unlock;
 
 function selectChar(id) {
   if (state === "play") return;                 // no swapping mid-run
@@ -1378,87 +1547,110 @@ function drawPortraits() {
 }
 
 // ---------- Shared leaderboard ----------
-// One document per player at scores/<their id>: their best run and who they played as.
+// Scores live in a Google Sheet behind an Apps Script web app (classifica/Code.gs): anyone with the game's link
+// plays and gets on the board, no account needed. A player is a random id kept in this browser.
+// Without that address, the copy published on Claude falls back to Claude's own database.
+const LEADERBOARD_URL = "https://script.google.com/macros/s/AKfycbz9q1w1TQhTwvym_1MVfFuGcCTIF9YfO58bEjC1WuyqwwuUJkHnI3RajVycTIlxJfsq7g/exec";
 const board = (() => {
   const listEl = document.getElementById("board-list");
   const statusEl = document.getElementById("board-status");
   const nickEl = nickInput;
-  let db = null, myId = null, mine = null, writing = Promise.resolve(), canWrite = true, entries = [];
+  let entries = [], mine = null, send = null;   // mine: { nick, best, char } as the board last saw it
   nickEl.value = saved.nick || "";
 
   const setStatus = text => { statusEl.textContent = text; };
 
-  // Writes to my own document go one at a time.
-  function writeMine(doc) {
-    writing = writing.then(() => db.doc("scores/" + myId).set(doc)).then(() => { mine = doc; }, err => {
-      if (err && err.code === "invalid_argument") {
-        canWrite = false;
-        setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor.");
-      } else {
-        setStatus("Non sono riuscito a salvare il punteggio. Riprova alla prossima partita.");
-      }
-    });
-    return writing;
-  }
-
-  function render(snap) {
+  // rows: [{ nick, best, char, me }], best first
+  function renderRows(rows) {
     listEl.textContent = "";
-    entries = snap.docs.map(d => ({ id: d.id, nick: String(d.data().nick || "Anonimo"), best: Math.floor(Number(d.data().best) || 0) }));
-    if (snap.empty) { setStatus("Ancora nessun punteggio: il primo record è tuo."); return; }
-    if (canWrite) setStatus("");
-    for (const d of snap.docs) {
-      const row = d.data();
+    entries = rows;
+    if (!rows.length) { setStatus("Ancora nessun punteggio: il primo record è tuo."); return; }
+    for (const row of rows) {
       const li = document.createElement("li");
-      if (d.id === myId) li.className = "me";
-      const who = document.createElement("span"); who.className = "who"; who.textContent = String(row.nick || "Anonimo");
+      if (row.me) li.className = "me";
+      const who = document.createElement("span"); who.className = "who"; who.textContent = row.nick || "Anonimo";
       const as = document.createElement("span"); as.className = "as"; as.textContent = CHARACTERS[row.char] ? "come " + CHARACTERS[row.char].name : "";
-      const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = String(Math.floor(Number(row.best) || 0));
+      const pts = document.createElement("span"); pts.className = "pts"; pts.textContent = String(row.best);
       li.append(who, as, pts);
       listEl.append(li);
     }
   }
+  const tidy = r => ({ nick: String(r.nick || "Anonimo").replace(/^'/, "").slice(0, 16), best: Math.floor(Number(r.best) || 0), char: String(r.char || ""), me: !!r.me });
 
-  async function start() {
-    const use = window.claude && window.claude.use;
-    if (!use) { setStatus("La classifica condivisa funziona nella versione pubblicata su Claude."); return; }
-    const [dbNs, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
-    myId = user ? await user.id() : null;
-    if (!dbNs) { setStatus("Accedi a Claude per vedere la classifica."); return; }
-    db = dbNs;
-    if (!myId) { canWrite = false; }
-    else if (user && (await user.can("data.write")) === false) { canWrite = false; }
+  // Google Sheet: GET reads the top 10, POST (plain text, so no CORS preflight) saves a record or a new nickname.
+  function startSheet() {
+    if (!saved.pid) {
+      saved.pid = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36).padStart(7, "0")).join("");
+      persist();
+    }
+    const id = saved.pid;
+    const show = data => {
+      if (!data || !Array.isArray(data.top)) throw new Error("risposta non valida");
+      if (data.me) { mine = tidy(data.me); if (!startEl.hidden) updateCardRecords(); }
+      setStatus("");
+      renderRows(data.top.map(tidy));
+    };
+    const load = () => fetch(LEADERBOARD_URL + "?id=" + encodeURIComponent(id)).then(r => r.json()).then(show)
+      .catch(() => setStatus("Classifica non raggiungibile in questo momento. Controlla la connessione."));
+    let queue = Promise.resolve();
+    send = doc => (queue = queue.then(() => fetch(LEADERBOARD_URL, { method: "POST", body: JSON.stringify({ id, ...doc }) })
+      .then(r => r.json()).then(show)
+      .catch(() => setStatus("Non sono riuscito a salvare il punteggio. Riprova alla prossima partita."))));
+    load();
+    setInterval(() => { if (!document.hidden && state !== "play") load(); }, 30000);   // others' new records show up by themselves
+  }
+
+  // Claude's database, for the copy published there. One document per player at scores/<their id>.
+  async function startClaude() {
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const myId = user ? await user.id() : null;
+    if (!db) { setStatus("Accedi a Claude per vedere la classifica."); return; }
+    let canWrite = !!myId && !(user && (await user.can("data.write")) === false);
     if (myId) {
       try {
         const snap = await db.doc("scores/" + myId).get();
         if (snap.exists) {
-          mine = snap.data();
+          mine = tidy(snap.data());
           if (!startEl.hidden) updateCardRecords();
-          if (!nickEl.value) { nickEl.value = String(mine.nick || ""); saved.nick = nickEl.value; persist(); }
+          if (!nickEl.value) { nickEl.value = mine.nick; saved.nick = nickEl.value; persist(); }
         }
       } catch (e) {}
     }
-    db.collection("scores").orderBy("best", "desc").limit(10).onSnapshot(render, () => setStatus("Classifica non disponibile in questo momento."));
-    if (!canWrite) setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor.");
+    db.collection("scores").orderBy("best", "desc").limit(10).onSnapshot(snap => {
+      if (canWrite) setStatus("");
+      renderRows(snap.docs.map(d => tidy({ ...d.data(), me: d.id === myId })));
+    }, () => setStatus("Classifica non disponibile in questo momento."));
+    if (!canWrite) { setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor."); return; }
+    let writing = Promise.resolve();
+    send = doc => (writing = writing.then(() => db.doc("scores/" + myId).set({ ...doc, at: new Date().toISOString() })).catch(err => {
+      if (err && err.code === "invalid_argument") { send = null; setStatus("Puoi vedere la classifica, ma non entrarci: chiedi ad Andrea di invitarti come Editor."); }
+      else setStatus("Non sono riuscito a salvare il punteggio. Riprova alla prossima partita.");
+    }));
   }
 
   return {
-    start,
-    myBest: () => (mine ? Math.floor(Number(mine.best) || 0) : 0),
+    start() {
+      if (LEADERBOARD_URL) return startSheet();
+      if (window.claude && window.claude.use) return startClaude();
+      setStatus("La classifica condivisa funziona solo aprendo il gioco dal suo link.");
+    },
+    myBest: () => (mine ? mine.best : 0),
     // The closest other player whose best is above this score, if any.
     rivalAbove(score) {
-      return entries.filter(e => e.id !== myId && e.best > score).sort((a, b) => a.best - b.best)[0] || null;
+      return entries.filter(e => !e.me && e.best > score).sort((a, b) => a.best - b.best)[0] || null;
     },
     // A new nickname also renames this player's existing row in the leaderboard.
     setNick(nick) {
       saved.nick = nick;
       persist();
-      if (db && myId && canWrite && mine && nick !== mine.nick) writeMine({ ...mine, nick });
+      if (send && mine && nick !== mine.nick) { mine = { ...mine, nick }; send({ nick, best: mine.best, char: mine.char }); }
     },
     submit(score, char) {
       const nick = (saved.nick || "").trim();
-      if (!db || !myId || !canWrite || !score || !nick) return;
-      if (mine && Number(mine.best) >= score) return;
-      writeMine({ nick, best: score, char, at: new Date().toISOString() });
+      if (!send || !score || !nick) return;
+      if (mine && mine.best >= score) return;
+      mine = { nick, best: score, char };
+      send({ nick, best: score, char });
     },
   };
 })();
