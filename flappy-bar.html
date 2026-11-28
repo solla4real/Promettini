@@ -332,13 +332,17 @@ const LEVEL_NAMES = ["ORA DI PUNTA!", "PIENONE!", "SABATO SERA!", "ULTIMO GIRO!"
 const MAX_COMBO = 4;   // snack multiplier cap: x2, x3, x4
 // Now and then Matteo, one of the bosses, shows up at the end of a run to comment on it.
 const BOSS_CHANCE = 1;   // he turns up after every run
-function bossLine(n) {
-  if (n < 50) return "Dopo questo turno puoi anche rimanere a casa.";
-  if (n < 150) return "Portami una Spaceman prima che mi arrabbio.";
-  if (n < 350) return "Insomma, potevi anche fare di più.";
-  if (n < 400) return "Io avrei saputo farlo meglio, vedi tu!";
-  return "Sei quasi bravo quanto me.";
-}
+// What he says and how he looks, by score. Raised by about 1.5x when power-ups arrived (they push scores up).
+const BOSS_TIERS = [
+  { below: 75,  mood: "angry",   line: "Dopo questo turno puoi anche rimanere a casa." },
+  { below: 200, mood: "annoyed", line: "Portami una Spaceman prima che mi arrabbio." },
+  { below: 450, mood: "meh",     line: "Insomma, potevi anche fare di più." },
+  { below: 600, mood: "smirk",   line: "Io avrei saputo farlo meglio, vedi tu!" },
+  { below: 800, mood: "smirk",   line: "Sei quasi bravo quanto me." },
+  { below: Infinity, mood: "smirk", line: "Va bene, va bene... il turno di domani è tuo." },
+];
+const bossTier = n => BOSS_TIERS.find(b => n < b.below);
+const bossLine = n => bossTier(n).line;
 const BOSS_STAY_MS = 3400;
 let bossTimer = null, bossLeaveTimer = null;
 
@@ -587,12 +591,7 @@ const MATTEO_MOODS = {
   meh: { rows: { 12: "khssssssssssssk.", 13: ".kuuuukkkuuuuk.." } },
   smirk: { rows: { 5: "khhsshsssshhhsk.", 6: "khshhhssssssssk.", 7: "khssssssssssssk.", 8: "khsskksssskkssk.", 12: "khssssssssskssk.", 13: ".kuuuuukkkkuuk.." } }
 };
-function matteoMood(score) {
-  if (score < 50) return "angry";
-  if (score < 150) return "annoyed";
-  if (score < 350) return "meh";
-  return "smirk";
-}
+const matteoMood = score => bossTier(score).mood;
 
 // Each sprite (and each of Matteo's moods) is rendered once into a small offscreen canvas.
 const spriteCache = {};
