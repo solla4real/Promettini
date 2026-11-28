@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flappy Bar</title>
+<meta name="description" content="Vola tra le colonne del Baratie e scala la classifica con i colleghi.">
+<!-- Link preview (WhatsApp, Telegram, ...): title, text and the pixel Baratie sign -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Flappy Bar">
+<meta property="og:description" content="Vola tra le colonne del Baratie e scala la classifica con i colleghi.">
+<meta property="og:url" content="https://solla4real.github.io/Promettini/flappy-bar.html">
+<meta property="og:image" content="https://solla4real.github.io/Promettini/anteprima.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="L'insegna pixel del Baratie e i quattro camerieri di Flappy Bar in volo con i vassoi">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
 <style>
@@ -575,12 +587,13 @@ SPRITES.nick = [
   "...kcccccccccccck.",
   "....kkkkkkkkkkkk..",
 ];
-// unlock = best score (on any character) needed to play as them.
+// unlock = best score (on any character) needed to play as them. Raised when power-ups arrived;
+// whoever had reached the old thresholds keeps the character (see OLD_UNLOCK below).
 const CHARACTERS = {
   andrea: { name: "Andrea", unlock: 0,   colors: { h: "#3b2a21", H: "#5a4232", c: "#f5f2ec", p: "#1e1b1a", g: "#cfe3ea" } },
-  dada:   { name: "Dada",   unlock: 100, colors: { C: "#7a5530", h: "#b48a5c", H: "#e0bd8a", c: "#1f1f24", p: "#d9dde0", g: "#cfe3ea" } },
-  nick:   { name: "Nick",   unlock: 300, ox: 2, colors: { h: "#1e1612", c: "#151418", p: "#151418", q: "#1c1b20", Q: "#3a3942", y: "#b08d57", o: "#2a2a2e", r: "#d0d6da" } },
-  matteo: { name: "Matteo", unlock: 400, colors: { u: "#c9946f", h: "#241813", H: "#4a3428", c: "#151418", p: "#151418", g: "#cfe3ea" } },
+  dada:   { name: "Dada",   unlock: 150, colors: { C: "#7a5530", h: "#b48a5c", H: "#e0bd8a", c: "#1f1f24", p: "#d9dde0", g: "#cfe3ea" } },
+  nick:   { name: "Nick",   unlock: 400, ox: 2, colors: { h: "#1e1612", c: "#151418", p: "#151418", q: "#1c1b20", Q: "#3a3942", y: "#b08d57", o: "#2a2a2e", r: "#d0d6da" } },
+  matteo: { name: "Matteo", unlock: 600, colors: { u: "#c9946f", h: "#241813", H: "#4a3428", c: "#151418", p: "#151418", g: "#cfe3ea" } },
 };
 const BASE_COLORS = { k: PAL.outline, s: "#f2c6a0", S: "#d9a27c", w: PAL.white, e: "#1a1210", m: "#5a1a1a", t: "#e8607a", b: "#f08a7a" };
 
@@ -615,6 +628,14 @@ let saved = { char: "andrea", best: { andrea: 0, dada: 0 }, music: true, sfx: tr
 try { Object.assign(saved, JSON.parse(localStorage.getItem(STORE_KEY)) || {}); } catch (e) {}
 if (saved.muted) { saved.music = saved.sfx = false; delete saved.muted; }   // older single audio switch
 saved.best = Object.assign(Object.fromEntries(Object.keys(CHARACTERS).map(id => [id, 0])), saved.best);
+// Characters once unlocked stay unlocked, even when the thresholds go up. Records made before the
+// thresholds were raised count against the old ones.
+const OLD_UNLOCK = { dada: 100, nick: 300, matteo: 400 };
+saved.unlocked = saved.unlocked || {};
+if (!saved.unlockV) {   // once per browser, for the records it already had
+  for (const id in OLD_UNLOCK) if (Math.max(...Object.values(saved.best)) >= OLD_UNLOCK[id]) saved.unlocked[id] = true;
+  saved.unlockV = 2;
+}
 const persist = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch (e) {} };
 let best = 0;
 const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -931,7 +952,7 @@ function crash() {
       life: 0.6 + Math.random() * 0.6, color: colors[i % colors.length],
     });
   }
-  const everBefore = bestEver();
+  const lockedBefore = Object.keys(CHARACTERS).filter(id => !isUnlocked(id));
   if (score > best) {
     best = score;
     newRecord = true;
@@ -940,8 +961,10 @@ function crash() {
     sfx.record();
   }
   const everNow = bestEver();
-  const justUnlocked = Object.values(CHARACTERS).filter(c => c.unlock > everBefore && c.unlock <= everNow);
-  const nextLock = Object.values(CHARACTERS).filter(c => c.unlock > everNow).sort((a, b) => a.unlock - b.unlock)[0];
+  const justUnlocked = lockedBefore.filter(isUnlocked).map(id => CHARACTERS[id]);
+  for (const id of Object.keys(CHARACTERS)) if (isUnlocked(id)) saved.unlocked[id] = true;
+  persist();
+  const nextLock = Object.keys(CHARACTERS).filter(id => !isUnlocked(id)).map(id => CHARACTERS[id]).sort((a, b) => a.unlock - b.unlock)[0];
   // "So close": the nearest rival just above you on the leaderboard, else your own record.
   const rival = board.rivalAbove(score);
   const pts = n => n === 1 ? "1 PUNTO" : n + " PUNTI";
@@ -1305,11 +1328,12 @@ function capMedal(cx, cy, color) {
   px(cx - 4, cy - 6, 3, 2, "rgba(255, 255, 255, 0.6)");
 }
 
+// Ranks at the end of a run, raised by about 1.5x with the power-ups.
 function rank(n) {
-  if (n >= 300) return { name: "LEGGENDA", color: PAL.neon };
-  if (n >= 150) return { name: "CAPO SALA", color: PAL.gold };
-  if (n >= 75) return { name: "CAMERIERE", color: PAL.silver };
-  if (n >= 25) return { name: "APPRENDISTA", color: PAL.bronze };
+  if (n >= 450) return { name: "LEGGENDA", color: PAL.neon };
+  if (n >= 225) return { name: "CAPO SALA", color: PAL.gold };
+  if (n >= 110) return { name: "CAMERIERE", color: PAL.silver };
+  if (n >= 40) return { name: "APPRENDISTA", color: PAL.bronze };
   return { name: "IN PROVA", color: null };
 }
 
@@ -1411,7 +1435,7 @@ function bestEver() {
   const remote = typeof board !== "undefined" ? board.myBest() : 0;
   return Math.max(remote, ...Object.values(saved.best));
 }
-const isUnlocked = id => bestEver() >= CHARACTERS[id].unlock;
+const isUnlocked = id => !!saved.unlocked[id] || bestEver() >= CHARACTERS[id].unlock;
 
 function selectChar(id) {
   if (state === "play") return;                 // no swapping mid-run
