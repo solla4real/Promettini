@@ -1526,7 +1526,7 @@ function drawPortraits() {
 // Scores live in a Google Sheet behind an Apps Script web app (classifica/Code.gs): anyone with the game's link
 // plays and gets on the board, no account needed. A player is a random id kept in this browser.
 // Without that address, the copy published on Claude falls back to Claude's own database.
-const LEADERBOARD_URL = "";
+const LEADERBOARD_URL = "https://script.google.com/macros/s/AKfycbz9q1w1TQhTwvym_1MVfFuGcCTIF9YfO58bEjC1WuyqwwuUJkHnI3RajVycTIlxJfsq7g/exec";
 const board = (() => {
   const listEl = document.getElementById("board-list");
   const statusEl = document.getElementById("board-status");
