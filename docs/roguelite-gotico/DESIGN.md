@@ -10,6 +10,12 @@ Riferimento visivo (mockup animato delle tre visuali, è stata scelta la **B**):
 
 Un roguelite d'azione in tempo reale, ispirato allo **spirito** della prima parte di *JoJo* (Inghilterra vittoriana, vampiri, un'arte marziale basata sul respiro e sulla luce del sole, stile teatrale ed esagerato). Un eroe attraversa zone sempre più ostili, muore, ricomincia **più forte**, e prima o poi sconfigge il Signore dei Vampiri.
 
+### 1.1 Struttura a capitoli — DECISO
+
+Il gioco è organizzato in **capitoli**, ognuno ispirato all'atmosfera di una parte diversa di *JoJo*, con epoca, ambientazione, nemici e poteri propri. Si parte **solo dal Capitolo 1** (atmosfera della prima parte: vittoriano-gotico, vampiri, respiro solare). Gli altri capitoli arriveranno uno alla volta, come espansioni.
+
+Ogni capitolo ha personaggi, nomi e trama **originali** (vedi §2). Prende da *JoJo* solo l'atmosfera dell'epoca e il tipo di sfida. Il codice va strutturato in modo che aggiungere un capitolo voglia dire aggiungere dati e asset (zone, nemici, boss, mosse), senza riscrivere il motore.
+
 ## 2. Regola sulla proprietà intellettuale — DECISO, NON NEGOZIABILE
 
 Il gioco è **originale**. Si ispira a temi, atmosfere e generi, **non** a personaggi o materiale protetto.
@@ -82,7 +88,9 @@ Morte (o vittoria) → SHOP: spendi le monete in potenziamenti PERMANENTI → nu
 ### 7.2 Tra una partita e l'altra — shop con monete
 **Deciso**: alla morte si va in uno **shop**, alla *Vampire Survivors*, dove con le monete raccolte si comprano potenziamenti **permanenti** di base: salute, attacco base, velocità d'attacco "e altre cose".
 
-**Proposta**: ogni voce ha più livelli a prezzo crescente. Si aggiungono velocità di movimento, monete raccolte (+%), esperienza (+%) e una "rinascita" (1 vita extra a partita). C'è un pulsante per rimborsare tutto. I progressi si salvano in `localStorage`.
+L'autore ha **approvato** anche la proposta che segue.
+
+**Deciso**: ogni voce ha più livelli a prezzo crescente. Si aggiungono velocità di movimento, monete raccolte (+%), esperienza (+%) e una "rinascita" (1 vita extra a partita). C'è un pulsante per rimborsare tutto. I progressi si salvano in `localStorage`.
 
 ## 8. Sblocchi tramite imprese
 
@@ -100,19 +108,21 @@ L'autore vuole anche, più avanti, **sbloccare nuovi personaggi giocabili** in b
 
 Serve una schermata "Imprese" che mostri quelle sbloccate e quelle ancora bloccate (con un indizio).
 
-## 9. Mondo, zone e nemici
+## 9. Mondo, zone e nemici — Capitolo 1
 
 **Deciso**
-- Zone **in fila**, ognuna chiusa da un **boss**. Per partire **4 zone**, altre si aggiungeranno nel tempo.
+- Zone **in fila**, ognuna chiusa da un **boss**. Il Capitolo 1 ha **4 zone** più una **stanza bonus** dopo il boss finale.
 - Prima del boss finale: alcuni **vampiri** e i **due Cavalieri Non-morti** (boss in coppia).
 - Boss finale: il **Signore dei Vampiri** (nome provvisorio). Archetipo: fratello adottivo corrotto dall'ambizione.
 - Ogni zona è fatta di **aree generate in modo casuale** a ogni partita, come nei roguelite.
 
-**Domanda aperta — quali sono le 4 zone?** L'autore aveva indicato *Pianura → Foresta → Deserto → Deserto* (probabilmente un refuso) e come tappa finale le *montagne infernali*. Poi ha scelto l'ambientazione vittoriana-gotica. Proposta da sottoporre all'autore, che tiene il suo percorso adattandolo al tema:
-1. **Campagna inglese al tramonto** (pianura rurale): zombie lenti, primi vampiri. Boss: un vampiro nobile.
-2. **Foresta nebbiosa**: lupi e vampiri veloci. Boss: da definire.
-3. **Terre aride / rovine** (il "deserto" dell'autore): non-morti corazzati. Boss: i **due Cavalieri Non-morti**.
-4. **Castello sulle montagne infernali**: lava, fiamme, élite vampiriche. Boss finale: il **Signore dei Vampiri**.
+**Deciso — le zone del Capitolo 1**
+1. **Borgo di campagna d'epoca**: case, stradine, campi e recinti attorno a un paese. L'autore l'ha descritto come "campagna cittadina del Medioevo". *Da chiarire*: aspetto davvero medievale o vittoriano di campagna? (vedi §14).
+2. **La Magione**: interni di una grande villa nobiliare (saloni, corridoi, biblioteca, scalinate), dove "succedono cose". Combattimenti al chiuso, tra stanze collegate.
+3. **Zona da definire**: l'autore vuole "un altro ambiente". Proposte: cimitero e cripte, villaggio in rovina e infestato, miniera, palude nebbiosa (vedi §14).
+4. **Il Castello oscuro**: la dimora del Signore dei Vampiri, cupa e gotica. Ospita il finale del capitolo (i due Cavalieri Non-morti e il Signore dei Vampiri).
+
+**Deciso — stanza bonus post boss (da fare più avanti)**: dopo aver battuto il Signore dei Vampiri si accede a una stanza bonus, uno **scontro finale su una nave in fiamme che sta per esplodere**. I dettagli li decide l'autore più avanti. Per ora non va implementata, ma il codice deve prevedere la possibilità di una zona "dopo il boss".
 
 **Proposta — nemici base**: zombie (lento, tanti), vampiro (veloce, inseguitore), pipistrello (fragile, a sciami), vampiro élite (più forte, attacco a distanza). In stile survivor le ondate crescono col tempo.
 
@@ -137,7 +147,7 @@ Barra della salute, barra dell'esperienza con il livello, monete, timer della pa
 3. **Shop permanente** e salvataggio.
 4. **Boss** della zona 1 e passaggio alla zona 2.
 5. **Mosse speciali** ed effetti "JoJo-style" (raffiche, onda dorata, onomatopee, hit-stop).
-6. **Zone 2–4**, i due Cavalieri e il Signore dei Vampiri.
+6. **Zone 2–4** (Magione, terza zona, Castello oscuro), i due Cavalieri e il Signore dei Vampiri.
 7. **Imprese** e sblocchi (mosse, poi personaggi).
 8. Rifinitura: menu, audio, bilanciamento, controlli touch.
 
@@ -146,15 +156,16 @@ Dopo ogni passo l'autore prova il gioco e dà un parere prima di andare avanti.
 ## 13. Fuori dallo scopo (per ora)
 
 - Visuale isometrica (forse in futuro).
-- Più di 4 zone.
+- Capitoli successivi al primo (arriveranno uno alla volta, vedi §1.1).
+- La stanza bonus della nave (più avanti, vedi §9).
 - Multigiocatore, online, classifiche.
 - Storia con dialoghi lunghi o cutscene.
 - Qualunque elemento protetto da diritti (vedi §2).
 
 ## 14. Domande aperte da chiedere all'autore
 
-1. Le 4 zone definitive (vedi §9).
+1. Zona 1: aspetto medievale o vittoriano di campagna? E quale ambiente per la zona 3? (vedi §9)
 2. Nomi definitivi dell'eroe, dell'arte marziale del respiro, dei boss e del gioco.
-3. Le statistiche ottenute con l'esperienza si azzerano a ogni partita? Dallo shop alla *Vampire Survivors* si deduce di sì, ma l'autore non l'ha confermato esplicitamente.
+3. Le statistiche ottenute con l'esperienza si azzerano a ogni partita? Con lo shop alla *Vampire Survivors*, approvato dall'autore, si deduce di sì. Basta una conferma veloce.
 4. Quali imprese e quali sblocchi esattamente (la tabella al §8 è solo una proposta).
 5. Quanto deve durare una partita completa (proposta: 20–30 minuti per arrivare al boss finale).
