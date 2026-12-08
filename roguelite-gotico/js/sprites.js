@@ -15,184 +15,188 @@
   const dir = (a) => [Math.sin(rad(a)), Math.cos(rad(a))];    // 0° = giù, positivo = in avanti
   const add = (p, a, l) => { const d = dir(a); return [p[0] + d[0] * l, p[1] + d[1] * l]; };
 
-  // ---------- palette (ombra, base, luce, riflesso) ----------
-  const R = {
+  // ---------- Julius GoldSun (disegnato da andrea) ----------
+  // Capelli blu a punta, fascia dorata con un sole, sciarpa blu, gilet blu
+  // aperto con soli dorati su camicia chiara, braccia scoperte, spallacci e
+  // guanti di cuoio, cintura con fibbia a sole e borsello, ginocchiere, stivali.
+  const J = {
     skin: ['#a3603f', '#d98e64', '#f2b98d', '#ffdcb8'],
     skinB: ['#7a4330', '#a3603f', '#d98e64', '#f2b98d'],
-    coat: ['#1b2a63', '#2b46a3', '#4068d0', '#77a0f0'],
-    coatB: ['#121c45', '#1b2a63', '#2b46a3', '#4068d0'],
-    pants: ['#15121e', '#24202f', '#363148', '#4f4966'],
-    pantsB: ['#0e0c15', '#15121e', '#24202f', '#363148'],
-    boot: ['#3a2213', '#5e3a1f', '#8a5a32', '#b9844f'],
-    bootB: ['#28170d', '#3a2213', '#5e3a1f', '#8a5a32'],
-    glove: ['#4a2b18', '#6e4226', '#97653d', '#c08b58'],
-    gloveB: ['#331d10', '#4a2b18', '#6e4226', '#97653d'],
-    scarf: ['#8f8aa6', '#d4d0e4', '#f5f1e6', '#ffffff'],
-    shirt: ['#b8ab92', '#e0d6bf', '#f4ecd8', '#fffaf0'],
-    gold: ['#7a4f10', '#b07a1d', '#f2c14e', '#fff0a8'],
-    hair: ['#1f110a', '#3b2418', '#5e3a24', '#8f5c38'],
+    hair: ['#0b1030', '#1c2a66', '#2d45a0', '#4f72d6'],
+    vest: ['#0f1634', '#1d2b5a', '#2c4182', '#4560a8'],
+    shirt: ['#9c9080', '#d8ceb8', '#efe6d0', '#fffaf0'],
+    scarf: ['#121f4f', '#22397f', '#3657b4', '#5c80dc'],
+    pants: ['#16161d', '#262630', '#383846', '#50505f'],
+    pantsB: ['#0e0e14', '#16161d', '#262630', '#383846'],
+    pad: ['#121218', '#22222c', '#34343f', '#4a4a58'],
+    leather: ['#3a2213', '#5e3a1f', '#8a5a32', '#b9844f'],
+    leatherB: ['#28170d', '#3a2213', '#5e3a1f', '#8a5a32'],
+    gold: ['#7a4f10', '#c08a22', '#f2c14e', '#fff0a8'],
   };
-
-  // ---------- testa di Edmund: castano, ciocca sulla fronte, sguardo deciso ----------
-  // 1-4 capelli (scuro→chiaro), s/S/t pelle (base/ombra/luce), k pupilla, w bianco occhio, m bocca, b sopracciglio
   const HEAD_PAL = {
-    1: R.hair[0], 2: R.hair[1], 3: R.hair[2], 4: R.hair[3],
-    s: R.skin[1], S: R.skin[0], t: R.skin[2], k: '#1c1024', w: '#f4f0fa', m: '#7a3a2a', b: '#24140c',
+    1: J.hair[0], 2: J.hair[1], 3: J.hair[2], 4: J.hair[3],
+    y: J.gold[1], o: J.gold[3],
+    s: J.skin[1], S: J.skin[0], t: J.skin[2], k: '#1a2a6a', w: '#f4f0fa', m: '#7a3a2a', b: '#0b1030',
   };
   const HEAD = {
     normal: [
-      '......2.23......',
-      '....222333322...',
-      '..22234344433...',
-      '.2223443444433..',
-      '22223333344433..',
-      '122233s3s334s32.',
-      '1222stbbtsbbbt..',
-      '1222SsswkstwkS..',
-      '1222Sssssstsst..',
-      '.122Sssssttsss..',
-      '.112.Sssssss....',
-      '..12.SssmmmS....',
-      '..1...SsssS.....',
-      '.......SSS......',
+      '...1.....1....1...',
+      '...12...21...21...',
+      '.11223.2332.2333..',
+      '112233323343333...',
+      '122333334443332...',
+      '1223333444433332..',
+      '122233333333333332',
+      '.2223yyyyoyyyyy...',
+      '12223s2bbstbbb....',
+      '.222SsswkstwkS....',
+      '..22Sssssstsst....',
+      '...2Sssssttsss....',
+      '....SSsssssss.....',
+      '.....SssmmmS......',
+      '......SsssS.......',
+      '.......SSS........',
     ],
     hurt: [
-      '......2.23......',
-      '....222333322...',
-      '..22234344433...',
-      '.2223443444433..',
-      '22223333344433..',
-      '122233s3s334s32.',
-      '1222stbbtsbbbt..',
-      '1222SsskkstkkS..',
-      '1222Sssssstsst..',
-      '.122Sssssttsss..',
-      '.112.Sssssss....',
-      '..12.SsmwwmS....',
-      '..1...SsssS.....',
-      '.......SSS......',
+      '...1.....1....1...',
+      '...12...21...21...',
+      '.11223.2332.2333..',
+      '112233323343333...',
+      '122333334443332...',
+      '1223333444433332..',
+      '122233333333333332',
+      '.2223yyyyoyyyyy...',
+      '12223s2bbstbbb....',
+      '.222SsskkstkkS....',
+      '..22Sssssstsst....',
+      '...2Sssssttsss....',
+      '....SSsssssss.....',
+      '.....SsmwwmS......',
+      '......SsssS.......',
+      '.......SSS........',
     ],
     shout: [
-      '......2.23......',
-      '....222333322...',
-      '..22234344433...',
-      '.2223443444433..',
-      '22223333344433..',
-      '122233s3s334s32.',
-      '1222sbbbtsbbbb..',
-      '1222SsswkstwkS..',
-      '1222Sssssstsst..',
-      '.122Sssssttsss..',
-      '.112.Sssssss....',
-      '..12.SssmmmmS...',
-      '..1...SsmmS.....',
-      '.......SSS......',
+      '...1.....1....1...',
+      '...12...21...21...',
+      '.11223.2332.2333..',
+      '112233323343333...',
+      '122333334443332...',
+      '1223333444433332..',
+      '122233333333333332',
+      '.2223yyyyoyyyyy...',
+      '1222sbbbbtsbbbb...',
+      '.222SsswkstwkS....',
+      '..22Sssssstsst....',
+      '...2Sssssttsss....',
+      '....SSsssssss.....',
+      '.....SssmmmmS.....',
+      '......SsmmS.......',
+      '.......SSS........',
     ],
   };
+  // piccolo sole dorato (al posto delle stelle del foglio)
+  const SUN = ['y.y.y', '.oOo.', 'yOWOy', '.oOo.', 'y.y.y'];
+  const SUN_PAL = { y: J.gold[1], o: J.gold[2], O: J.gold[3], W: '#ffffff' };
+  const SUN3 = ['.o.', 'oWo', '.o.'];
 
-  // ---------- Edmund ----------
   // Una posa: hip = anca (relativa ai piedi), lean = inclinazione del busto,
   // gambe e braccia come [angolo segmento alto, angolo segmento basso] in gradi.
-  function drawEdmund(p) {
+  function drawJulius(p) {
     const pb = new PB(W, H);
     const hip = [ROOT_X + (p.hx || 0), ROOT_Y + (p.hy || -19) - 2];
     const lean = p.lean || 0;
-    const neck = add(hip, 180 - lean, 13);         // il busto sale
-    const tw = p.twist || 0;                        // spalla dietro portata avanti (gancio incrociato)
-    const shF = [neck[0] + 3 - tw * 0.3, neck[1] + 3], shB = [neck[0] - 3.5 + tw, neck[1] + 2.5];
-    const flow = p.flow || 0;                        // quanto svolazzano sciarpa e cappotto
-    const wave = p.wave || 0;
+    const neck = add(hip, 180 - lean, 14.5);
+    const tw = p.twist || 0;                         // spalla dietro portata avanti (gancio incrociato)
+    const shF = [neck[0] + 3.5 - tw * 0.3, neck[1] + 3], shB = [neck[0] - 4 + tw, neck[1] + 2.5];
+    const flow = p.flow || 0, wave = p.wave || 0;
 
-    // sciarpa dietro la schiena
+    // code della fascia dorata, dietro la testa
+    const hb = [neck[0] - 7, neck[1] - 6.5];
+    for (const [dy, len, ph] of [[0, 9, 0], [1.5, 7, 1.3]]) {
+      pb.poly([[hb[0] + 1, hb[1] + dy - 1], [hb[0] - len * 0.5 - flow * 0.4, hb[1] + dy + Math.sin(wave + ph) * 1.5],
+        [hb[0] - len - flow * 0.8, hb[1] + dy + 1 + Math.sin(wave + ph + 1) * 2], [hb[0] - len * 0.5 - flow * 0.4, hb[1] + dy + 2 + Math.sin(wave + ph) * 1.5],
+        [hb[0] + 1, hb[1] + dy + 1.5]], J.gold);
+    }
+    // coda della sciarpa blu
     const st = [neck[0] - 2, neck[1] + 1];
-    const tail = [
-      [st[0], st[1] - 1], [st[0] - 5 - flow * 0.4, st[1] + 1 + Math.sin(wave) * 1.5],
-      [st[0] - 9 - flow * 0.9, st[1] + 3 + Math.sin(wave + 1) * 2], [st[0] - 8 - flow * 0.8, st[1] + 6 + Math.sin(wave + 1.4) * 2],
-      [st[0] - 4 - flow * 0.3, st[1] + 4], [st[0] + 1, st[1] + 4],
-    ];
-    const tail2 = [
-      [st[0] - 1, st[1] + 2], [st[0] - 5 - flow * 0.5, st[1] + 6 + Math.sin(wave + 2) * 1.5],
-      [st[0] - 8 - flow * 0.7, st[1] + 10 + Math.sin(wave + 2.5) * 2], [st[0] - 5 - flow * 0.4, st[1] + 9], [st[0] + 1, st[1] + 5],
-    ];
-    pb.poly(tail2, [R.scarf[0], R.scarf[0], R.scarf[1], R.scarf[2]]);
-    pb.poly(tail, R.scarf);
+    pb.poly([[st[0], st[1] - 1], [st[0] - 5 - flow * 0.5, st[1] + 1 + Math.sin(wave) * 1.5],
+      [st[0] - 10 - flow, st[1] + 3 + Math.sin(wave + 1) * 2.5], [st[0] - 9 - flow * 0.9, st[1] + 6 + Math.sin(wave + 1.4) * 2],
+      [st[0] - 4 - flow * 0.3, st[1] + 4], [st[0] + 1, st[1] + 4]], J.scarf);
 
-    // braccio dietro (davanti al busto se sta tirando il gancio)
-    const elB = add(shB, p.armB[0], 7.5), haB = add(elB, p.armB[1], 7);
-    const backArm = () => {
-      pb.capsule(shB[0], shB[1], elB[0], elB[1], 3.2, 2.8, R.coatB);
-      pb.capsule(elB[0], elB[1], haB[0], haB[1], 2.8, 2.4, R.coatB);
-      pb.blob(haB[0], haB[1] + 0.5, 2.9, 2.9, R.gloveB);
-    };
-    if (!tw) backArm();
+    // braccio nudo con spallaccio, bracciale e guanto di cuoio
+    function arm(sh, ang, front) {
+      const el = add(sh, ang[0], 7.5), ha = add(el, ang[1], 7);
+      const sk = front ? J.skin : J.skinB, le = front ? J.leather : J.leatherB;
+      pb.capsule(sh[0], sh[1], el[0], el[1], front ? 3.6 : 3.3, 2.9, sk);
+      pb.capsule(el[0], el[1], ha[0], ha[1], 2.9, 2.6, sk);
+      const br = add(el, ang[1], 4.5);
+      pb.capsule(br[0], br[1], ha[0], ha[1], 3, 2.8, le);
+      pb.blob(ha[0], ha[1] + 0.5, 3.2, 3.2, le);
+      const kn = add(ha, ang[1], 1.5);
+      pb.set(kn[0], kn[1], sk[2]);                                   // nocche scoperte
+      pb.set(br[0], br[1], J.gold[3]);                               // borchia dorata
+      pb.blob(sh[0] + (front ? 1 : -1), sh[1] - 1, front ? 3.4 : 3, 2.2, le);   // spallaccio
+      pb.set(sh[0] + (front ? 1 : -1), sh[1] - 2, J.gold[2]);
+      
+    }
+    if (!tw) arm(shB, p.armB, false);
 
-    // falda posteriore del cappotto
-    const hl = [hip[0] - 4, hip[1] - 1];
-    pb.poly([
-      [hl[0] - 1, hl[1] - 1], [hip[0] + 2, hip[1] - 1], [hip[0] + 1, hip[1] + 8],
-      [hl[0] - 4 - flow * 0.8, hip[1] + 11 + Math.sin(wave) * 1], [hl[0] - 3 - flow * 0.5, hip[1] + 5],
-    ], R.coatB);
-
-    // gambe: dietro poi davanti
-    function leg(ang, ramps, side) {
+    // gambe: pantaloni scuri, ginocchiere, stivali con risvolto
+    function leg(ang, side, front) {
       const h0 = [hip[0] + side, hip[1]];
       const kn = add(h0, ang[0], 10), an = add(kn, ang[1], 9.5);
-      pb.capsule(h0[0], h0[1], kn[0], kn[1], 3.4, 2.8, ramps[0]);
+      const pr = front ? J.pants : J.pantsB, bo = front ? J.leather : J.leatherB;
+      pb.capsule(h0[0], h0[1], kn[0], kn[1], 3.6, 3, pr);
       const mid = add(kn, ang[1], 4);
-      pb.capsule(kn[0], kn[1], mid[0], mid[1], 2.9, 2.8, ramps[0]);
-      pb.capsule(mid[0], mid[1], an[0], an[1], 2.8, 2.5, ramps[1]);          // stivale
-      const toe = add(an, (ang[1] + 90) * 0.15 + 82, 3.6);
-      pb.capsule(an[0] - 0.5, an[1] + 0.5, toe[0], toe[1] + 0.5, 2.2, 1.7, ramps[1]);
-      const cf = add(kn, ang[1], 4.2);
-      pb.line(cf[0] - 3, cf[1], cf[0] + 3, cf[1], ramps[1][2]);                // risvolto dello stivale
+      pb.capsule(kn[0], kn[1], mid[0], mid[1], 3, 2.9, pr);
+      pb.blob(kn[0] + 0.5, kn[1] + 0.5, 2.6, 2.4, J.pad);
+      pb.capsule(mid[0], mid[1], an[0], an[1], 3, 2.6, bo);
+      const toe = add(an, (ang[1] + 90) * 0.15 + 82, 3.8);
+      pb.capsule(an[0] - 0.5, an[1] + 0.5, toe[0], toe[1] + 0.5, 2.3, 1.8, bo);
+      pb.line(mid[0] - 3.5, mid[1], mid[0] + 3.5, mid[1], bo[3]);
+      pb.line(mid[0] - 3.5, mid[1] + 1, mid[0] + 3.5, mid[1] + 1, bo[2]);
     }
-    leg(p.legB, [R.pantsB, R.bootB], -1.5);
-    leg(p.legF, [R.pants, R.boot], 1.5);
+    leg(p.legB, -1.8, false);
+    leg(p.legF, 1.8, true);
 
-    // busto: cappotto, camicia, cintura dorata
-    pb.capsule(hip[0], hip[1] - 2, neck[0], neck[1] + 3.5, 5.6, 7.2, R.coat);
+    // busto: camicia chiara sotto il gilet blu aperto
+    pb.capsule(hip[0], hip[1] - 2, neck[0], neck[1] + 3.5, 5.6, 7.2, J.vest);
     const ax = neck[0] - hip[0], ay = neck[1] - hip[1];
-    const tl = Math.hypot(ax, ay), ux = ax / tl, uy = ay / tl;   // asse del busto
+    const tl = Math.hypot(ax, ay), ux = ax / tl, uy = ay / tl;
     const at = (t, off) => [hip[0] + ax * t - uy * off, hip[1] + ay * t + ux * off];
-    // camicia tra i risvolti, sul lato davanti
-    pb.poly([at(0.95, 1.2), at(0.95, 4.6), at(0.55, 3.8), at(0.35, 2.6), at(0.6, 1.6)].map(([x, y]) => [x, y]), R.shirt);
-    // risvolto del cappotto
-    pb.line(...at(0.92, 1), ...at(0.3, 2.2), R.coat[0]);
-    // cintura
-    const b0 = at(0.12, -5.6), b1 = at(0.12, 5.4), b2 = at(0.22, 5.6), b3 = at(0.22, -5.8);
-    pb.poly([b0, b1, b2, b3], R.gold, { flat: true });
-    pb.line(...at(0.12, -5.4), ...at(0.12, 5.2), R.gold[0]);
-    const bk = at(0.17, 3.2);
-    pb.set(bk[0], bk[1], R.gold[3]); pb.set(bk[0] + 1, bk[1], R.gold[2]); pb.set(bk[0], bk[1] - 1, R.gold[2]);
-    // falda davanti, sopra la coscia
-    pb.poly([at(0.1, 1), at(0.1, 6), [hip[0] + 6.5, hip[1] + 7], [hip[0] + 3, hip[1] + 8]], R.coat);
+    pb.poly([at(0.98, -0.5), at(0.98, 4.5), at(0.6, 5.2), at(0.15, 4.4), at(0.15, -1.5), at(0.6, -1.8)], J.shirt);
+    pb.line(...at(0.95, -1), ...at(0.15, -2), J.gold[2]);           // bordi dorati del gilet
+    pb.line(...at(0.95, 4.8), ...at(0.2, 5), J.gold[1]);
+    const sv = at(0.55, -3.8);                                       // soli sul gilet e sul petto
+    pb.grid(SUN3, SUN_PAL, Math.round(sv[0]) - 1, Math.round(sv[1]) - 1);
+            // cintura di cuoio con fibbia a sole e borsello
+    pb.poly([at(0.08, -5.8), at(0.08, 5.6), at(0.2, 5.8), at(0.2, -6)], J.leather, { flat: true });
+    pb.line(...at(0.08, -5.6), ...at(0.08, 5.4), J.leather[0]);
+    const bk = at(0.15, 2.5);
+    pb.grid(SUN, SUN_PAL, Math.round(bk[0]) - 2, Math.round(bk[1]) - 2);
+    const pu = at(0.02, -3.5);
+    pb.poly([[pu[0] - 2, pu[1]], [pu[0] + 2, pu[1]], [pu[0] + 2, pu[1] + 4], [pu[0] - 2, pu[1] + 4]], J.leather);
+    pb.set(pu[0], pu[1] + 1, J.gold[2]);
 
-    // sciarpa attorno al collo
-    pb.blob(neck[0] + 0.5, neck[1] + 1.5, 4.6, 2.6, R.scarf);
+    // sciarpa blu attorno al collo
+    pb.blob(neck[0] + 0.5, neck[1] + 1.5, 5, 2.8, J.scarf);
 
-    // testa
-    const hd = HEAD[p.head || 'normal'];
-    pb.grid(hd, HEAD_PAL, Math.round(neck[0] - 7), Math.round(neck[1] - 12));
+    if (tw) arm(shB, p.armB, false);
+    arm(shF, p.armF, true);
 
-    if (tw) backArm();
-    // braccio davanti
-    const elF = add(shF, p.armF[0], 7.5), haF = add(elF, p.armF[1], 7);
-    pb.capsule(shF[0], shF[1], elF[0], elF[1], 3.4, 3.0, R.coat);
-    pb.capsule(elF[0], elF[1], haF[0], haF[1], 3.0, 2.6, R.coat);
-    const cuff = add(elF, p.armF[1], 5);
-    pb.capsule(cuff[0], cuff[1], cuff[0], cuff[1], 2.4, 2.4, R.gold, { noEdge: true });
-    pb.blob(haF[0], haF[1] + 0.5, 3.2, 3.2, R.glove);
+    // testa per ultima: sta sopra spallacci e sciarpa
+    pb.grid(HEAD[p.head || 'normal'], HEAD_PAL, Math.round(neck[0] - 8), Math.round(neck[1] - 14));
 
     pb.outline(OUTLINE);
     return pb;
   }
 
-  // Pose di Edmund. Angoli: 0 = giù, positivo = in avanti.
+  // Pose di Julius. Angoli: 0 = giù, positivo = in avanti.
   const E = {
     idle: [0, 1, 2, 1].map((k) => ({
       hy: -19 + (k === 2 ? 1 : 0), lean: 4,
-      legF: [18, -4], legB: [-18, 4],
-      armF: [-20 + k, 125], armB: [20 - k, 140], wave: k * 1.6, flow: 1,
+      legF: [22, -6], legB: [-22, 6],
+      armF: [12 + k, 50], armB: [-14 - k, 35], wave: k * 1.6, flow: 1,
     })),
     run: [0, 1, 2, 3, 4, 5].map((k) => {
       const ph = (k / 6) * Math.PI * 2, s = Math.sin(ph), c = Math.cos(ph);
@@ -480,7 +484,7 @@
 
   RG.buildSprites = function () {
     const S = {};
-    const ed = (p) => frame(p, drawEdmund);
+    const ed = (p) => frame(p, drawJulius);
     S.hero = {
       idle: E.idle.map(ed),
       run: E.run.map(ed),
