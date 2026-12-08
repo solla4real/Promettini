@@ -1,4 +1,7 @@
 // Renderer: disegna lo stato della simulazione su un canvas 2D.
+// Stile pixel art: il mondo si disegna su un canvas piccolo (1 pixel =
+// RG.SPRITE_SCALE pixel del mondo) che poi viene ingrandito senza
+// sfumature. Interfaccia e testi si disegnano sopra, a piena risoluzione.
 // Tutta la grafica è disegnata dal codice. Per passare in futuro a una
 // visuale isometrica basta sostituire questo file: la simulazione non cambia.
 (function (RG) {
@@ -25,7 +28,15 @@
   };
 
   RG.createRenderer = function (canvas) {
-    const ctx = canvas.getContext('2d');
+    const screen = canvas.getContext('2d');
+    let ctx = screen;                       // contesto su cui disegnano le funzioni qui sotto
+    const low = document.createElement('canvas');
+    const lctx = low.getContext('2d');      // il mondo in bassa risoluzione
+    const W2B = 1 / RG.SPRITE_SCALE;        // pixel del canvas piccolo per pixel del mondo
+    let px = 3;                             // pixel dello schermo (fisici) per pixel del canvas piccolo
+    const sprites = RG.buildSprites();
+    const FONT = "'VT323', 'Courier New', monospace";
+    const FS = 1.35;                        // VT323 è piccolo: tutte le misure del testo si ingrandiscono
     let cssW = 0, cssH = 0, dpr = 1, zoom = 1;
     let camX = 0, camY = 0;
     let groundFor = null, ground = null;
@@ -41,8 +52,10 @@
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       cssW = canvas.clientWidth; cssH = canvas.clientHeight;
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
-      // si vedono circa 560 px di mondo sul lato corto dello schermo
-      zoom = Math.max(0.75, Math.min(1.7, Math.min(cssW, cssH) / 560));
+      // pixel interi e grossi: circa 280 pixel di gioco (560 di mondo) sul lato corto
+      px = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 280));
+      low.width = Math.ceil(canvas.width / px); low.height = Math.ceil(canvas.height / px);
+      zoom = px * W2B / dpr;                // px CSS per pixel del mondo
     }
     window.addEventListener('resize', resize);
     resize();
@@ -50,8 +63,10 @@
     // ---------- terreno, disegnato una volta per partita ----------
     function buildGround(zone) {
       const c = document.createElement('canvas');
-      c.width = zone.w; c.height = zone.h;
+      // a metà risoluzione: un pixel del terreno = un pixel del gioco
+      c.width = zone.w * W2B; c.height = zone.h * W2B;
       const g = c.getContext('2d');
+      g.scale(W2B, W2B);
       const rnd = RG.sim.mulberry32(zone.seed ^ 0x9e3779b9);
       g.fillStyle = COL.grassA; g.fillRect(0, 0, zone.w, zone.h);
       // chiazze di prato
@@ -191,19 +206,24 @@
       if (groundFor !== state.zone) { ground = buildGround(state.zone); groundFor = state.zone; particles.length = 0; texts.length = 0; }
       consumeEvents(state);
       const h = state.hero;
-      const viewW = cssW / zoom, viewH = cssH / zoom;
+      const viewW = low.width / W2B, viewH = low.height / W2B;   // mondo visibile
       camX = Math.max(viewW / 2, Math.min(state.zone.w - viewW / 2, h.x));
       camY = Math.max(viewH / 2, Math.min(state.zone.h - viewH / 2, h.y - 10));
       if (viewW > state.zone.w) camX = state.zone.w / 2;
       if (viewH > state.zone.h) camY = state.zone.h / 2;
       shake *= Math.exp(-dt * 12);
-      const sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
+      // scossa e telecamera a pixel interi, così gli sprite restano nitidi
+      const sx = Math.round((Math.random() - 0.5) * shake * W2B), sy = Math.round((Math.random() - 0.5) * shake * W2B);
+      const ox = Math.round(low.width / 2 - camX * W2B) + sx, oy = Math.round(low.height / 2 - camY * W2B) + sy;
+      // da coordinate del mondo a px CSS dello schermo
+      const toCss = (x, y) => [(x * W2B + ox) * px / dpr, (y * W2B + oy) * px / dpr];
 
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = COL.night; ctx.fillRect(0, 0, cssW, cssH);
-      const ox = cssW / 2 - camX * zoom + sx, oy = cssH / 2 - camY * zoom + sy;
-      ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * ox, dpr * oy);
-      ctx.drawImage(ground, 0, 0);
+      ctx = lctx;
+      ctx.imageSmoothingEnabled = false;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = COL.night; ctx.fillRect(0, 0, low.width, low.height);
+      ctx.setTransform(W2B, 0, 0, W2B, ox, oy);
+      ctx.drawImage(ground, 0, 0, state.zone.w, state.zone.h);
 
       const vx0 = camX - viewW / 2 - 120, vx1 = camX + viewW / 2 + 120;
       const vy0 = camY - viewH / 2 - 40, vy1 = camY + viewH / 2 + 160;
@@ -243,26 +263,34 @@
 
       drawParticles(dt);
 
-      // notte: buio attorno all'eroe e alone dei lampioni
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const hx = (h.x - camX) * zoom + cssW / 2, hy = (h.y - 20 - camY) * zoom + cssH / 2;
-      const R = Math.max(cssW, cssH) * 0.75;
-      const dark = ctx.createRadialGradient(hx, hy, 120 * zoom, hx, hy, R);
+      // notte: buio attorno all'eroe e alone dei lampioni (anche questi a pixel)
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      const hx = (h.x * W2B + ox), hy = ((h.y - 20) * W2B + oy);
+      const R = Math.max(low.width, low.height) * 0.75;
+      const dark = ctx.createRadialGradient(hx, hy, 120 * W2B, hx, hy, R);
       dark.addColorStop(0, 'rgba(12,6,24,0)'); dark.addColorStop(1, 'rgba(12,6,24,0.82)');
-      ctx.fillStyle = dark; ctx.fillRect(0, 0, cssW, cssH);
+      ctx.fillStyle = dark; ctx.fillRect(0, 0, low.width, low.height);
       ctx.globalCompositeOperation = 'lighter';
       for (const l of state.zone.lamps) {
         if (!inView(l.x, l.y)) continue;
-        const lx = (l.x - camX) * zoom + cssW / 2 + sx, ly = (l.y - 46 - camY) * zoom + cssH / 2 + sy;
-        const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, 46 * zoom);
+        const lx = l.x * W2B + ox, ly = (l.y - 46) * W2B + oy, lr = 46 * W2B;
+        const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
         gr.addColorStop(0, 'rgba(255,214,120,0.45)'); gr.addColorStop(1, 'rgba(255,214,120,0)');
-        ctx.fillStyle = gr; ctx.fillRect(lx - 46 * zoom, ly - 46 * zoom, 92 * zoom, 92 * zoom);
+        ctx.fillStyle = gr; ctx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
       }
       ctx.globalCompositeOperation = 'source-over';
+
+      // il mondo piccolo, ingrandito a pixel netti
+      ctx = screen;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(low, 0, 0, low.width * px, low.height * px);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawFog();
 
-      // numeri dei danni (sopra il buio)
-      ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * ox, dpr * oy);
+      // numeri dei danni (sopra il buio, a piena risoluzione)
+      const [tx, ty] = toCss(0, 0);
+      ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * tx, dpr * ty);
       drawTexts(dt);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -281,239 +309,65 @@
       ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
     }
 
-    function drawHero(h, state) {
+    // Disegna uno sprite con i piedi in (x, y), allineato alla griglia dei pixel.
+    function drawSprite(img, x, y, facing, lift) {
+      const k = RG.SPRITE_SCALE;
+      const bx = Math.round(x / k) * k, by = Math.round((y - (lift || 0)) / k) * k;
       ctx.save();
-      ctx.translate(h.x, h.y);
-      drawShadow(14, 5);
-      if (!h.alive) {
-        ctx.rotate(-Math.PI / 2 * h.facing * 0.95);
-        ctx.translate(0, 6);
-      }
-      ctx.scale(h.facing, 1);
-      const blink = h.invuln > 0 && h.alive && Math.floor(h.invuln * 20) % 2 === 0;
-      if (blink) ctx.globalAlpha = 0.45;
-      const walk = h.moving ? Math.sin(h.walkTime * 11) : 0;
-      const bob = h.moving ? Math.abs(Math.cos(h.walkTime * 11)) * 1.5 : Math.sin(clock * 2.5) * 0.6;
-      const attacking = h.attacking > 0 && h.alive;
-      // aim in coordinate locali (già specchiate)
-      const ax = Math.abs(h.aimX) < 0.05 ? 0.05 : Math.abs(h.aimX), ay = h.aimY;
-      const aimAng = Math.atan2(ay, ax);
-
-      // mantello dietro, mosso dal vento e dalla corsa
-      const wind = Math.sin(clock * 6 + h.walkTime * 3) * 3 + (h.moving ? 5 : 0);
-      ctx.fillStyle = COL.heroCapeIn;
-      ctx.beginPath();
-      ctx.moveTo(-5, -34 - bob);
-      ctx.quadraticCurveTo(-16 - wind, -24, -20 - wind * 1.6, -8 + Math.sin(clock * 8) * 2);
-      ctx.lineTo(-8 - wind * 0.6, -10);
-      ctx.lineTo(4, -32 - bob);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = COL.heroCape;
-      ctx.beginPath();
-      ctx.moveTo(-4, -35 - bob);
-      ctx.quadraticCurveTo(-13 - wind, -26, -17 - wind * 1.4, -12 + Math.sin(clock * 8) * 2);
-      ctx.lineTo(-4, -20);
-      ctx.closePath(); ctx.fill();
-
-      // gambe
-      ctx.fillStyle = COL.heroPants;
-      ctx.fillRect(-7 + walk * 4, -16, 6, 12);
-      ctx.fillRect(1 - walk * 4, -16, 6, 12);
-      ctx.fillStyle = COL.heroBoot;
-      ctx.fillRect(-8 + walk * 4, -6, 8, 6);
-      ctx.fillRect(0 - walk * 4, -6, 8, 6);
-
-      ctx.translate(0, -bob);
-      // braccio dietro
-      ctx.fillStyle = COL.heroSkin;
-      ctx.save(); ctx.translate(-6, -31);
-      ctx.rotate(attacking ? -0.6 : 0.25 - walk * 0.4);
-      ctx.fillRect(-2.5, 0, 5, 12);
-      ctx.fillStyle = COL.heroLeatherDark; ctx.fillRect(-3, 8, 6, 5);
-      ctx.restore();
-
-      // busto
-      ctx.fillStyle = COL.heroTunic;
-      ctx.beginPath();
-      ctx.moveTo(-9, -35); ctx.lineTo(9, -35); ctx.lineTo(7, -16); ctx.lineTo(-7, -16);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = COL.heroTunicDark; ctx.fillRect(-7, -20, 14, 4);
-      // cinghie di cuoio incrociate e spallacci
-      ctx.strokeStyle = COL.heroLeather; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(-8, -34); ctx.lineTo(7, -19); ctx.stroke();
-      ctx.fillStyle = COL.heroLeather;
-      ctx.beginPath(); ctx.ellipse(-8, -34, 4.5, 3.5, 0, 0, 7); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(8, -34, 4.5, 3.5, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = COL.heroBelt; ctx.fillRect(-8, -18, 16, 3);
-      ctx.fillStyle = '#fff1b8'; ctx.fillRect(-1.5, -18, 3, 3);
-
-      // testa
-      ctx.fillStyle = COL.heroSkin;
-      ctx.beginPath(); ctx.arc(1, -42, 6.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#1a1420'; ctx.fillRect(3.5, -43.5, 2, 2.2);
-      ctx.fillStyle = COL.heroHair;
-      ctx.beginPath();
-      ctx.moveTo(-6, -41); ctx.lineTo(-9, -46); ctx.lineTo(-5, -47); ctx.lineTo(-7, -52);
-      ctx.lineTo(-1, -50); ctx.lineTo(1, -54); ctx.lineTo(4, -50); ctx.lineTo(9, -51);
-      ctx.lineTo(7, -46); ctx.lineTo(8.5, -44); ctx.lineTo(3, -46); ctx.lineTo(-2, -45); ctx.lineTo(-3, -40);
-      ctx.closePath(); ctx.fill();
-
-      // braccio davanti: in attacco si allunga verso il bersaglio
-      ctx.save(); ctx.translate(6, -31);
-      if (attacking) {
-        const ext = 12 + Math.sin(h.attacking * 60) * 4;
-        ctx.rotate(aimAng - Math.PI / 2);
-        ctx.fillStyle = COL.heroSkin; ctx.fillRect(-2.5, 0, 5, ext);
-        ctx.fillStyle = COL.heroLeatherDark; ctx.fillRect(-3.5, ext - 2, 7, 6);
-      } else {
-        ctx.rotate(-0.2 + walk * 0.4);
-        ctx.fillStyle = COL.heroSkin; ctx.fillRect(-2.5, 0, 5, 12);
-        ctx.fillStyle = COL.heroLeatherDark; ctx.fillRect(-3, 8, 6, 5);
-      }
-      ctx.restore();
+      ctx.translate(bx, by);
+      if (facing < 0) ctx.scale(-1, 1);
+      // il bordo d'una riga in basso fa da contorno ai piedi
+      ctx.drawImage(img, -Math.floor(img.width / 2) * k, -(img.height - 1) * k, img.width * k, img.height * k);
       ctx.restore();
     }
 
-    function drawVampire(e) {
+    function drawHero(h, state) {
+      const S = sprites.hero;
       ctx.save();
-      ctx.translate(e.x, e.y);
-      drawShadow(13, 5);
-      ctx.scale(e.facing, 1);
-      const flash = e.flash > 0;
-      const c = (col) => (flash ? '#ffffff' : col);
-      const step = Math.sin(e.walkTime * 9);
-      const hover = Math.sin(e.walkTime * 4) * 1;
-      // mantello
-      ctx.fillStyle = c(COL.vCape);
-      ctx.beginPath();
-      ctx.moveTo(-7, -33 + hover); ctx.lineTo(-17 - step * 2, -3); ctx.lineTo(-3, -6); ctx.lineTo(7, -33 + hover);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = c(COL.vLining);
-      ctx.beginPath();
-      ctx.moveTo(-6, -31 + hover); ctx.lineTo(-14 - step * 2, -5); ctx.lineTo(-5, -7);
-      ctx.closePath(); ctx.fill();
-      // gambe
-      ctx.fillStyle = c(COL.vPants);
-      ctx.fillRect(-5 + step * 3, -14, 5, 13); ctx.fillRect(1 - step * 3, -14, 5, 13);
-      ctx.fillStyle = c('#0b0910'); ctx.fillRect(-6 + step * 3, -3, 7, 3); ctx.fillRect(0 - step * 3, -3, 7, 3);
-      ctx.translate(0, hover);
-      // giacca
-      ctx.fillStyle = c(COL.vCoat);
-      ctx.beginPath();
-      ctx.moveTo(-8, -33); ctx.lineTo(8, -33); ctx.lineTo(8, -12); ctx.lineTo(-8, -12);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = c(COL.vCoatDark); ctx.fillRect(-1, -32, 2, 20);
-      ctx.fillStyle = c('#e9e4f0'); ctx.fillRect(-2.5, -33, 5, 5);   // jabot
-      // colletto alto
-      ctx.fillStyle = c(COL.vLining);
-      ctx.beginPath(); ctx.moveTo(-8, -33); ctx.lineTo(-10, -42); ctx.lineTo(-4, -35); ctx.closePath(); ctx.fill();
-      // braccia protese con artigli
-      ctx.fillStyle = c(COL.vCoat);
-      ctx.save(); ctx.translate(5, -30); ctx.rotate(-1.25 + step * 0.15);
-      ctx.fillRect(-2.5, 0, 5, 13);
-      ctx.fillStyle = c(COL.vSkin); ctx.fillRect(-2.5, 12, 5, 3);
-      ctx.fillStyle = c('#f4f0fa'); ctx.fillRect(-2, 15, 1, 3); ctx.fillRect(0, 15, 1, 4); ctx.fillRect(2, 15, 1, 3);
+      ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
+      drawShadow(14, 5);
       ctx.restore();
-      // testa
-      ctx.fillStyle = c(COL.vSkin);
-      ctx.beginPath(); ctx.arc(1, -40, 6, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = c(COL.vHair);
-      ctx.beginPath(); ctx.moveTo(-6, -40); ctx.quadraticCurveTo(-4, -49, 4, -47); ctx.lineTo(7, -43);
-      ctx.lineTo(1, -45); ctx.lineTo(-2, -41); ctx.closePath(); ctx.fill();
-      // bagliore degli occhi senza shadowBlur: regge anche 200 nemici
-      if (!flash) { ctx.fillStyle = 'rgba(255,42,61,0.3)'; ctx.fillRect(1.5, -43, 5.5, 4.8); }
-      ctx.fillStyle = flash ? '#fff' : COL.vEye;
-      ctx.fillRect(3, -41.5, 2.5, 1.8);
-      ctx.restore();
+      let fr = S.stand;
+      if (h.attacking > 0 && h.alive) fr = S.punch[h.punchCount % 2];
+      else if (h.moving) fr = S.walk[Math.floor(h.walkTime * 7) % 4];
+      const img = h.hurtTime > 0.12 ? fr.flash : fr.img;
+      const blink = h.invuln > 0 && h.alive && Math.floor(h.invuln * 20) % 2 === 0;
+      if (blink) ctx.globalAlpha = 0.45;
+      if (!h.alive) {
+        // a terra: sprite ruotato di 90°
+        ctx.save();
+        ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
+        ctx.rotate(-Math.PI / 2 * h.facing);
+        drawSprite(img, 0, 8, h.facing);
+        ctx.restore();
+      } else {
+        const bob = !h.moving && h.attacking <= 0 && Math.floor(clock * 2) % 2 ? 2 : 0;   // respiro da fermo
+        drawSprite(img, h.x, h.y, h.facing, -bob);
+      }
+      ctx.globalAlpha = 1;
     }
 
     function drawEnemy(e) {
-      if (e.type === 'zombie') drawZombie(e);
-      else if (e.type === 'bat') drawBat(e);
-      else drawVampire(e);
-    }
-
-    function drawZombie(e) {
+      const S = sprites[e.type] || sprites.vampire;
+      const speed = e.type === 'bat' ? 12 : e.type === 'zombie' ? 3 : 5;
+      const fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
+      const img = e.flash > 0 ? fr.flash : fr.img;
       ctx.save();
-      ctx.translate(e.x, e.y);
-      drawShadow(14, 5);
-      ctx.scale(e.facing, 1);
-      const flash = e.flash > 0;
-      const c = (col) => (flash ? '#ffffff' : col);
-      const step = Math.sin(e.walkTime * 5);
-      const lean = 0.12 + Math.sin(e.walkTime * 2.5) * 0.05;     // ciondola in avanti
-      // gambe trascinate
-      ctx.fillStyle = c(COL.zRagDark);
-      ctx.fillRect(-6 + step * 2, -14, 6, 13); ctx.fillRect(1 - step * 2, -14, 6, 13);
-      ctx.fillStyle = c(COL.zSkinDark); ctx.fillRect(-6 + step * 2, -3, 7, 3); ctx.fillRect(1 - step * 2, -3, 7, 3);
-      ctx.rotate(lean);
-      // busto in stracci
-      ctx.fillStyle = c(COL.zRag);
-      ctx.beginPath();
-      ctx.moveTo(-9, -34); ctx.lineTo(9, -34); ctx.lineTo(10, -12); ctx.lineTo(5, -15); ctx.lineTo(1, -11);
-      ctx.lineTo(-3, -15); ctx.lineTo(-10, -12); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = c(COL.zRagDark); ctx.fillRect(-7, -27, 4, 9); ctx.fillRect(3, -31, 3, 6);
-      // braccia tese in avanti
-      ctx.fillStyle = c(COL.zSkin);
-      ctx.save(); ctx.translate(4, -31); ctx.rotate(-1.45 + step * 0.1);
-      ctx.fillRect(-2.5, 0, 5, 16); ctx.restore();
-      ctx.save(); ctx.translate(-2, -30); ctx.rotate(-1.35 - step * 0.1);
-      ctx.fillStyle = c(COL.zSkinDark); ctx.fillRect(-2.5, 0, 5, 15); ctx.restore();
-      // testa
-      ctx.fillStyle = c(COL.zSkin);
-      ctx.beginPath(); ctx.arc(2, -40, 6.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = c('#2b2a22');
-      ctx.fillRect(-4, -46, 7, 2); ctx.fillRect(-5, -44, 3, 4);           // capelli radi
-      ctx.fillStyle = c('#3a2a24'); ctx.fillRect(2, -36.5, 5, 1.6);       // bocca
-      ctx.fillStyle = flash ? '#fff' : COL.zEye;
-      ctx.fillRect(3.5, -42, 2.2, 2.2);
+      ctx.translate(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2);
+      if (e.type === 'bat') {
+        ctx.fillStyle = 'rgba(0,0,0,0.25)';
+        ctx.beginPath(); ctx.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+      } else drawShadow(13, 5);
       ctx.restore();
-    }
-
-    function drawBat(e) {
-      ctx.save();
-      const bob = Math.sin(e.walkTime * 7) * 3;
-      ctx.translate(e.x, e.y);
-      ctx.fillStyle = 'rgba(0,0,0,0.25)';
-      ctx.beginPath(); ctx.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.translate(0, -24 + bob);
-      ctx.scale(e.facing * 1.3, 1.3);
-      const flash = e.flash > 0;
-      const flap = Math.sin(e.walkTime * 26);
-      ctx.fillStyle = flash ? '#fff' : COL.batWing;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(0, -1);
-        ctx.lineTo(side * 7, -6 - flap * 6);
-        ctx.lineTo(side * 15, -3 - flap * 8);
-        ctx.lineTo(side * 12, 2 - flap * 3);
-        ctx.lineTo(side * 8, 0);
-        ctx.lineTo(side * 4, 3);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.fillStyle = flash ? '#fff' : COL.batBody;
-      ctx.beginPath(); ctx.ellipse(0, 0, 4, 5, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(-2, -8); ctx.lineTo(0, -4); ctx.lineTo(2, -8); ctx.lineTo(3, -4); ctx.fill();
-      ctx.fillStyle = flash ? '#fff' : COL.vEye;
-      ctx.fillRect(0.5, -2.5, 1.6, 1.4); ctx.fillRect(2.5, -2.5, 1.2, 1.4);
-      ctx.restore();
+      const lift = e.type === 'bat' ? 18 + Math.round(Math.sin(e.walkTime * 7) * 2) * 2 : 0;
+      drawSprite(img, e.x, e.y, e.facing, lift);
     }
 
     function drawGem(g) {
-      const col = gemColor(g.v);
-      const size = g.v >= 10 ? 6 : g.v >= 3 ? 5 : 4;
-      const bob = g.pull ? 0 : Math.sin(clock * 4 + g.x * 0.05) * 1.5;
-      const y = g.y - 6 + bob;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,240,200,0.12)';
-      ctx.beginPath(); ctx.arc(g.x, y, size * 2.2, 0, 7); ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(g.x, y - size * 1.3); ctx.lineTo(g.x + size, y); ctx.lineTo(g.x, y + size * 1.3); ctx.lineTo(g.x - size, y);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.fillRect(g.x - size * 0.35, y - size * 0.6, size * 0.35, size * 0.5);
+      const G = sprites.gem;
+      const fr = g.v >= 10 ? G.high : g.v >= 3 ? G.mid : G.low;
+      const bob = g.pull ? 0 : (Math.floor(clock * 3 + g.x * 0.05) % 2) * 2;
+      drawSprite(fr.img, g.x, g.y, 1, 2 + bob);
     }
 
     function drawCorpse(p) {
@@ -737,10 +591,10 @@
         if (t.t >= t.life) { texts.splice(i, 1); continue; }
         const k = t.t / t.life;
         const pop = k < 0.15 ? 1 + (0.15 - k) * 4 : 1;
-        ctx.font = `bold ${Math.round(13 * pop)}px Georgia, serif`;
+        ctx.font = `${Math.round(13 * FS * pop)}px ${FONT}`;
         ctx.globalAlpha = 1 - k * k;
-        ctx.lineWidth = 3; ctx.strokeStyle = '#120c1c';
-        ctx.strokeText(t.text, t.x, t.y - k * 26);
+        ctx.fillStyle = '#120c1c';
+        ctx.fillText(t.text, t.x + 1.5, t.y - k * 26 + 1.5);
         ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y - k * 26);
       }
       ctx.globalAlpha = 1;
@@ -764,9 +618,12 @@
     }
 
     function panelText(text, x, y, align, size, color) {
-      ctx.font = `bold ${size}px Georgia, serif`;
+      // ombra netta in basso a destra invece del contorno: le cifre piccole restano leggibili
+      ctx.font = `${Math.round(size * FS)}px ${FONT}`;
       ctx.textAlign = align; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(10,6,18,0.9)'; ctx.strokeText(text, x, y);
+      const o = Math.max(1, Math.round(size / 10));
+      ctx.fillStyle = 'rgba(10,6,18,0.95)';
+      ctx.fillText(text, x + o, y + o); ctx.fillText(text, x - 1, y); ctx.fillText(text, x, y - 1);
       ctx.fillStyle = color; ctx.fillText(text, x, y);
     }
 
@@ -862,24 +719,39 @@
         const lvTxt = c.max === Infinity ? '' : c.isNew ? 'NUOVO' : `Liv. ${c.level}/${c.max}`;
         const key = touch ? '' : `${i + 1}`;
         if (vertical) {
-          panelText(c.icon, x + 34, y + ch / 2, 'center', 30, '#fff');
+          drawIcon(c.icon, x + 34, y + ch / 2, 40);
           panelText(c.name, x + 66, y + 24, 'left', 17, COL.gold);
-          ctx.font = '14px Georgia, serif';
+          ctx.font = `${Math.round(14 * FS)}px ${FONT}`;
           wrap(c.desc, cw - 80).slice(0, 2).forEach((l, j) => panelText(l, x + 66, y + 48 + j * 18, 'left', 14, '#eee6ff'));
           panelText(lvTxt, x + cw - 10, y + 16, 'right', 11, c.isNew ? '#9ff0ff' : '#cdb8f0');
           if (key) panelText(key, x + 10, y + 14, 'left', 12, '#8f7bb0');
         } else {
           if (key) panelText(key, x + 12, y + 16, 'left', 13, '#8f7bb0');
           panelText(lvTxt, x + cw - 10, y + 16, 'right', 11, c.isNew ? '#9ff0ff' : '#cdb8f0');
-          panelText(c.icon, x + cw / 2, y + 62, 'center', 40, '#fff');
+          drawIcon(c.icon, x + cw / 2, y + 62, 56);
           panelText(c.name, x + cw / 2, y + 112, 'center', 17, COL.gold);
-          ctx.font = '14px Georgia, serif';
+          ctx.font = `${Math.round(14 * FS)}px ${FONT}`;
           wrap(c.desc, cw - 24).slice(0, 3).forEach((l, j) => panelText(l, x + cw / 2, y + 142 + j * 19, 'center', 14, '#eee6ff'));
         }
       });
       const hint = touch ? 'Tocca una carta' : '1, 2, 3 · oppure frecce e Invio · oppure clic';
       panelText(hint, cssW / 2, Math.min(cssH - 24, y0 + totalH + 30), 'center', 14, '#cdb8f0');
       ctx.globalAlpha = 1;
+    }
+
+    // Icona dei potenziamenti a pixel: l'emoji si disegna piccola e poi si ingrandisce.
+    const iconCache = {};
+    function drawIcon(icon, x, y, size) {
+      let c = iconCache[icon];
+      if (!c) {
+        c = iconCache[icon] = document.createElement('canvas');
+        c.width = c.height = 16;
+        const g = c.getContext('2d');
+        g.font = '13px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = '#fff'; g.fillText(icon, 8, 9);
+      }
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(c, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
     }
 
     // Carta del level up sotto un punto dello schermo (px CSS), o -1.

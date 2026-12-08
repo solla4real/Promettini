@@ -20,7 +20,8 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 | `js/config.js` | Tutti i numeri da bilanciare: eroe, vampiro, spawn, zona |
 | `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione della zona, collisioni. Non disegna nulla: emette `state.events` |
 | `js/input.js` | Tastiera, mouse e touch → comando `{ mx, my, attack, confirm }` |
-| `js/renderer.js` | Disegno su canvas, effetti dagli eventi, HUD, schermate titolo e morte |
+| `js/sprites.js` | Sprite in pixel art scritti come griglie di caratteri (eroe, vampiro, zombie, pipistrello, gemme), contorni automatici |
+| `js/renderer.js` | Disegno su canvas: il mondo su un canvas piccolo ingrandito a pixel netti, poi effetti, HUD e schermate a piena risoluzione |
 | `js/main.js` | Ciclo a passo fisso 60/s e `requestAnimationFrame` |
 
 ## Ipotesi del passo 1 (da confermare)
@@ -29,3 +30,7 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - L'attacco va verso l'ultima direzione di movimento (8 direzioni), lo sprite si specchia solo a destra o a sinistra.
 - I nemici inseguono in linea retta e scivolano lungo gli ostacoli, senza pathfinding.
 - La separazione tra nemici usa una griglia spaziale (passo 2), così regge 200 nemici a 60 fps.
+
+## Stile grafico
+
+Pixel art: 1 pixel degli sprite = 2 pixel del mondo, circa 280 pixel di gioco sul lato corto dello schermo. Personaggi originali (nessun personaggio di opere esistenti). Testi col carattere VT323 di Google Fonts; senza rete si usa un monospaziato.
