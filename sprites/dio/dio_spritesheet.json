@@ -1,35 +1,35 @@
 {
   "image": "dio_spritesheet.png",
-  "frameWidth": 64,
-  "frameHeight": 64,
+  "frameWidth": 128,
+  "frameHeight": 128,
   "facing": "right",
   "anchor": {
-    "x": 30,
-    "y": 58,
-    "note": "feet on the ground"
+    "x": 56,
+    "y": 116,
+    "note": "feet on the ground, same as jona"
   },
   "animations": {
     "idle": {
       "row": 0,
-      "frames": 6,
-      "fps": 8,
+      "frames": 4,
+      "fps": 6,
       "loop": true
     },
     "run": {
       "row": 1,
-      "frames": 8,
-      "fps": 12,
+      "frames": 4,
+      "fps": 10,
       "loop": true
     },
     "attack": {
       "row": 2,
-      "frames": 6,
-      "fps": 14,
+      "frames": 4,
+      "fps": 12,
       "loop": false
     },
     "throw": {
       "row": 3,
-      "frames": 6,
+      "frames": 4,
       "fps": 12,
       "loop": false
     },
@@ -41,26 +41,20 @@
     },
     "power": {
       "row": 5,
-      "frames": 6,
+      "frames": 4,
       "fps": 10,
       "loop": true
     },
-    "jump": {
-      "row": 6,
-      "frames": 4,
-      "fps": 8,
-      "loop": false
-    },
     "hurt": {
-      "row": 7,
-      "frames": 3,
+      "row": 6,
+      "frames": 2,
       "fps": 10,
       "loop": false
     },
-    "death": {
-      "row": 8,
-      "frames": 7,
-      "fps": 8,
+    "defeat": {
+      "row": 7,
+      "frames": 4,
+      "fps": 6,
       "loop": false
     }
   }
