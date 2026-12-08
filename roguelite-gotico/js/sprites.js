@@ -98,7 +98,8 @@
     const hip = [ROOT_X + (p.hx || 0), ROOT_Y + (p.hy || -19) - 2];
     const lean = p.lean || 0;
     const neck = add(hip, 180 - lean, 13);         // il busto sale
-    const shF = [neck[0] + 3, neck[1] + 3], shB = [neck[0] - 3.5, neck[1] + 2.5];
+    const tw = p.twist || 0;                        // spalla dietro portata avanti (gancio incrociato)
+    const shF = [neck[0] + 3 - tw * 0.3, neck[1] + 3], shB = [neck[0] - 3.5 + tw, neck[1] + 2.5];
     const flow = p.flow || 0;                        // quanto svolazzano sciarpa e cappotto
     const wave = p.wave || 0;
 
@@ -116,11 +117,14 @@
     pb.poly(tail2, [R.scarf[0], R.scarf[0], R.scarf[1], R.scarf[2]]);
     pb.poly(tail, R.scarf);
 
-    // braccio dietro
+    // braccio dietro (davanti al busto se sta tirando il gancio)
     const elB = add(shB, p.armB[0], 7.5), haB = add(elB, p.armB[1], 7);
-    pb.capsule(shB[0], shB[1], elB[0], elB[1], 3.2, 2.8, R.coatB);
-    pb.capsule(elB[0], elB[1], haB[0], haB[1], 2.8, 2.4, R.coatB);
-    pb.blob(haB[0], haB[1] + 0.5, 2.9, 2.9, R.gloveB);
+    const backArm = () => {
+      pb.capsule(shB[0], shB[1], elB[0], elB[1], 3.2, 2.8, R.coatB);
+      pb.capsule(elB[0], elB[1], haB[0], haB[1], 2.8, 2.4, R.coatB);
+      pb.blob(haB[0], haB[1] + 0.5, 2.9, 2.9, R.gloveB);
+    };
+    if (!tw) backArm();
 
     // falda posteriore del cappotto
     const hl = [hip[0] - 4, hip[1] - 1];
@@ -170,6 +174,7 @@
     const hd = HEAD[p.head || 'normal'];
     pb.grid(hd, HEAD_PAL, Math.round(neck[0] - 7), Math.round(neck[1] - 12));
 
+    if (tw) backArm();
     // braccio davanti
     const elF = add(shF, p.armF[0], 7.5), haF = add(elF, p.armF[1], 7);
     pb.capsule(shF[0], shF[1], elF[0], elF[1], 3.4, 3.0, R.coat);
@@ -205,8 +210,8 @@
     ],
     punchB: [
       { hy: -18, lean: 6, legF: [22, -6], legB: [-22, 4], armF: [-20, 140], armB: [-30, 150], flow: 2, head: 'shout' },
-      { hy: -18, lean: 15, legF: [30, -4], legB: [-28, 2], armF: [-10, 150], armB: [86, 92], flow: 4, head: 'shout' },
-      { hy: -18, lean: 10, legF: [26, -6], legB: [-24, 4], armF: [0, 145], armB: [60, 110], flow: 3, head: 'shout' },
+      { hy: -18, lean: 15, twist: 5, legF: [30, -4], legB: [-28, 2], armF: [-20, 140], armB: [88, 90], flow: 4, head: 'shout' },
+      { hy: -18, lean: 10, twist: 3, legF: [26, -6], legB: [-24, 4], armF: [-10, 140], armB: [62, 105], flow: 3, head: 'shout' },
     ],
     hurt: { hy: -18, lean: -16, legF: [10, -4], legB: [26, 10], armF: [-30, -150], armB: [-50, 20], flow: 5, head: 'hurt' },
     // sconfitta: seduto a terra, appoggiato all'indietro
