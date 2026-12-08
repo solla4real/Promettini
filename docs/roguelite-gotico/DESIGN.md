@@ -1,4 +1,4 @@
-# Roguelite gotico-vittoriano — Documento di design
+# Alba Cremisi — Documento di design (roguelite gotico-vittoriano)
 
 > **Per l'agente che leggerà questo file.** È la sintesi di un'intervista con l'autore del gioco (il proprietario di questo repository). Le sezioni **Deciso** sono scelte dell'autore: non cambiarle senza chiedere. Le sezioni **Proposta** sono suggerimenti ragionati che puoi affinare. Le **Domande aperte** vanno chieste all'autore prima di implementarle. Lavora a piccoli passi giocabili e fai provare ogni passo all'autore.
 
@@ -32,7 +32,18 @@ Il gioco è **originale**. Si ispira a temi, atmosfere e generi, **non** a perso
 - l'archetipo del maestro eccentrico, dell'alleato ex teppista, del fratello adottivo diventato vampiro;
 - onomatopee giapponesi generiche a schermo (es. ドドド), pose drammatiche, raffiche di pugni, effetti tipo "tempo fermo".
 
-I personaggi qui sotto hanno **nomi provvisori**. Quelli definitivi li sceglie l'autore.
+### 2.1 Nomi — DECISO (prima bozza, si possono cambiare in corso d'opera)
+
+| Cosa | Nome |
+|---|---|
+| Gioco | **Alba Cremisi** |
+| Arte marziale del respiro solare | **Respiro dell'Aurora** |
+| Eroe | **Edmund Ashford** |
+| Signore dei Vampiri (fratello adottivo) | **Lucien Vane** |
+| I due Cavalieri Non-morti | **Sir Aldric il Bianco** e **Sir Morcant il Nero** |
+| Mossa speciale 1 | **Onda del Sole** (tecnica del Respiro dell'Aurora) |
+
+Nel codice i nomi stanno in un unico file di dati, così cambiarli è facile.
 
 ## 3. Pilastri (cosa deve far provare il gioco)
 
@@ -75,7 +86,7 @@ Morte (o vittoria) → SHOP: spendi le monete in potenziamenti PERMANENTI → nu
 - Tastiera: WASD o frecce per muoversi, J o clic per l'attacco base, K e L per le mosse speciali, Spazio per lo scatto/schivata.
 - Touch (il gioco deve funzionare anche da telefono): joystick virtuale a sinistra, pulsanti a destra.
 - Attacco base: raffica di pugni a corto raggio nella direzione in cui si guarda.
-- Mossa speciale 1, nome provvisorio *"Onda del Sole"*: onda dorata ad area attorno all'eroe, con ricarica. Fa danni extra ai vampiri.
+- Mossa speciale 1, *"Onda del Sole"*: onda dorata ad area attorno all'eroe, con ricarica. Fa danni extra ai vampiri.
 - Mossa speciale 2: si sblocca con una sfida (vedi §8).
 
 ## 7. Progressione
@@ -84,6 +95,8 @@ Morte (o vittoria) → SHOP: spendi le monete in potenziamenti PERMANENTI → nu
 **Deciso**: l'esperienza si guadagna sconfiggendo i vampiri sparsi per la mappa e serve a potenziare **salute, attacco base, velocità d'attacco** e le mosse.
 
 **Proposta**: a ogni livello compaiono 3 potenziamenti casuali e se ne sceglie uno (salute massima, danno, velocità d'attacco, velocità di movimento, raggio dell'Onda del Sole, ricarica delle mosse…). Questi potenziamenti valgono **solo per la partita in corso**.
+
+**Deciso**: le statistiche ottenute con l'esperienza **si azzerano a ogni partita**. L'unico progresso permanente è lo shop (§7.2) più gli sblocchi delle imprese (§8).
 
 ### 7.2 Tra una partita e l'altra — shop con monete
 **Deciso**: alla morte si va in uno **shop**, alla *Vampire Survivors*, dove con le monete raccolte si comprano potenziamenti **permanenti** di base: salute, attacco base, velocità d'attacco "e altre cose".
@@ -98,7 +111,7 @@ L'autore ha **approvato** anche la proposta che segue.
 
 L'autore vuole anche, più avanti, **sbloccare nuovi personaggi giocabili** in base alle imprese e all'andamento delle partite.
 
-**Proposta** (esempi da validare con l'autore):
+**Deciso (prima bozza)**: si parte da questa tabella e la si rifinisce dopo aver giocato il prototipo.
 | Impresa | Sblocco |
 |---|---|
 | Battere i due Cavalieri Non-morti senza subire danni | Mossa speciale 2 |
@@ -112,14 +125,14 @@ Serve una schermata "Imprese" che mostri quelle sbloccate e quelle ancora blocca
 
 **Deciso**
 - Zone **in fila**, ognuna chiusa da un **boss**. Il Capitolo 1 ha **4 zone** più una **stanza bonus** dopo il boss finale.
-- Prima del boss finale: alcuni **vampiri** e i **due Cavalieri Non-morti** (boss in coppia).
-- Boss finale: il **Signore dei Vampiri** (nome provvisorio). Archetipo: fratello adottivo corrotto dall'ambizione.
+- Prima del boss finale: alcuni **vampiri** e i **due Cavalieri Non-morti**, Sir Aldric il Bianco e Sir Morcant il Nero (boss in coppia).
+- Boss finale: **Lucien Vane, il Signore dei Vampiri**. Archetipo: fratello adottivo corrotto dall'ambizione.
 - Ogni zona è fatta di **aree generate in modo casuale** a ogni partita, come nei roguelite.
 
 **Deciso — le zone del Capitolo 1**
-1. **Borgo di campagna d'epoca**: case, stradine, campi e recinti attorno a un paese. L'autore l'ha descritto come "campagna cittadina del Medioevo". *Da chiarire*: aspetto davvero medievale o vittoriano di campagna? (vedi §14).
+1. **Borgo di campagna vittoriano con rovine medievali**: paese ottocentesco con cottage, stradine, lampioni a gas, campi e staccionate, attraversato da resti più antichi (un'abbazia diroccata, tratti di mura in pietra) che anticipano i Cavalieri e il Castello.
 2. **La Magione**: interni di una grande villa nobiliare (saloni, corridoi, biblioteca, scalinate), dove "succedono cose". Combattimenti al chiuso, tra stanze collegate.
-3. **Zona da definire**: l'autore vuole "un altro ambiente". Proposte: cimitero e cripte, villaggio in rovina e infestato, miniera, palude nebbiosa (vedi §14).
+3. **Cimitero e cripte**: un grande cimitero all'aperto tra lapidi, mausolei e nebbia, con discese in cripte sotterranee. Stacca dagli interni della Magione ed è il regno degli zombie.
 4. **Il Castello oscuro**: la dimora del Signore dei Vampiri, cupa e gotica. Ospita il finale del capitolo (i due Cavalieri Non-morti e il Signore dei Vampiri).
 
 **Deciso — stanza bonus post boss (da fare più avanti)**: dopo aver battuto il Signore dei Vampiri si accede a una stanza bonus, uno **scontro finale su una nave in fiamme che sta per esplodere**. I dettagli li decide l'autore più avanti. Per ora non va implementata, ma il codice deve prevedere la possibilità di una zona "dopo il boss".
@@ -147,7 +160,7 @@ Barra della salute, barra dell'esperienza con il livello, monete, timer della pa
 3. **Shop permanente** e salvataggio.
 4. **Boss** della zona 1 e passaggio alla zona 2.
 5. **Mosse speciali** ed effetti "JoJo-style" (raffiche, onda dorata, onomatopee, hit-stop).
-6. **Zone 2–4** (Magione, terza zona, Castello oscuro), i due Cavalieri e il Signore dei Vampiri.
+6. **Zone 2–4** (Magione, Cimitero e cripte, Castello oscuro), i due Cavalieri e il Signore dei Vampiri.
 7. **Imprese** e sblocchi (mosse, poi personaggi).
 8. Rifinitura: menu, audio, bilanciamento, controlli touch.
 
@@ -162,10 +175,13 @@ Dopo ogni passo l'autore prova il gioco e dà un parere prima di andare avanti.
 - Storia con dialoghi lunghi o cutscene.
 - Qualunque elemento protetto da diritti (vedi §2).
 
-## 14. Domande aperte da chiedere all'autore
+## 14. Domande aperte
 
-1. Zona 1: aspetto medievale o vittoriano di campagna? E quale ambiente per la zona 3? (vedi §9)
-2. Nomi definitivi dell'eroe, dell'arte marziale del respiro, dei boss e del gioco.
-3. Le statistiche ottenute con l'esperienza si azzerano a ogni partita? Con lo shop alla *Vampire Survivors*, approvato dall'autore, si deduce di sì. Basta una conferma veloce.
-4. Quali imprese e quali sblocchi esattamente (la tabella al §8 è solo una proposta).
-5. Quanto deve durare una partita completa (proposta: 20–30 minuti per arrivare al boss finale).
+Le cinque domande iniziali hanno una risposta (prima bozza, 2026-12-08):
+1. Zona 1 vittoriana con rovine medievali; zona 3 cimitero e cripte (§9).
+2. Nomi: vedi §2.1.
+3. Le statistiche dell'esperienza si azzerano a ogni partita (§7.1).
+4. Imprese: si parte dalla tabella del §8.
+5. Durata di una partita completa: **20–30 minuti**, circa 5–7 minuti per zona.
+
+Restano da decidere più avanti: i boss delle zone 1–3 e i dettagli della stanza bonus della nave.
