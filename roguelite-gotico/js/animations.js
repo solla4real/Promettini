@@ -17,6 +17,8 @@
 //   interruptBy  le sole animazioni che possono interromperla prima della fine
 //   next         dove andare a fine animazione (se non è loop)
 //   hold         resta sull'ultimo fotogramma (sconfitta)
+//   dustFrames, ghostFrame, landFrame   fotogrammi in cui partono polvere dei passi,
+//                scia dorata del pugno e polvere dell'atterraggio
 window.RG = window.RG || {};
 
 RG.ANIMATIONS = {
@@ -25,13 +27,16 @@ RG.ANIMATIONS = {
     frameW: 130, frameH: 126,
     pivot: { x: 51, y: 114 },
     anims: {
-      idle:   { frames: 4, fps: 5,  loop: true },
-      run:    { frames: 4, fps: 10, loop: true },
-      // carica, spinta, impatto col lampo dorato, recupero
-      attack: { frames: 4, fps: 24, loop: false, impactFrame: 2, lock: true, interruptBy: ['attack', 'defeat'], next: 'idle' },
-      hurt:   { frames: 1, fps: 5,  loop: false, lock: true, interruptBy: ['attack', 'defeat'], next: 'idle' },
-      // colpo, caduta, crollo, a terra
-      defeat: { frames: 4, fps: 7,  loop: false, lock: true, interruptBy: [], hold: true },
+      // calmo, respiro, scariche, grido, scariche, respiro
+      idle:   { frames: 6, fps: 6,  loop: true },
+      // 4 passi del foglio con le pose intermedie; polvere quando il piede tocca
+      run:    { frames: 8, fps: 14, loop: true, dustFrames: [0, 4] },
+      // carica, spinta, spinta in avanti, impatto col lampo dorato, 2 di recupero
+      attack: { frames: 6, fps: 36, loop: false, impactFrame: 3, ghostFrame: 1, lock: true, interruptBy: ['attack', 'defeat'], next: 'idle' },
+      // contraccolpo, spinto indietro, si rimette
+      hurt:   { frames: 3, fps: 15, loop: false, lock: true, interruptBy: ['attack', 'defeat'], next: 'idle' },
+      // colpo, barcolla, caduta, crollo (polvere), rimbalzo, a terra
+      defeat: { frames: 6, fps: 10, loop: false, lock: true, interruptBy: [], hold: true, landFrame: 3 },
     },
   },
 };
