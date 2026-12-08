@@ -19,6 +19,8 @@ RG.CONFIG = {
       range: 52,             // distanza dal centro dell'eroe
       halfArc: 1.05,         // mezzo angolo del cono, in radianti (~60°)
       knockback: 170,
+      hitstop: 0.03,         // pausa d'impatto quando il pugno va a segno (s)
+      hitstopEvery: 0.4,     // al massimo una pausa ogni 0,4 s, per non rallentare le raffiche
     },
   },
 
@@ -114,6 +116,6 @@ RG.CONFIG = {
     },
   ],
 
-  restartDelay: 1.0,          // secondi prima di poter ripartire dopo la morte
+  restartDelay: 1.3,          // secondi prima di poter ripartire dopo la morte
   levelUpDelay: 0.35,         // secondi prima che la scelta del level up accetti input
 };

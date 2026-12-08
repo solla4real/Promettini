@@ -151,7 +151,7 @@
       vx: 0, vy: 0, kx: 0, ky: 0,          // velocità di movimento e di spinta
       aimX: 1, aimY: 0, facing: 1,
       moving: false, walkTime: 0,
-      attackCd: 0, attacking: 0, punchCount: 0,
+      attackCd: 0, attacking: 0, attackDur: 0, impactAt: 0, impactDone: true, punchCount: 0,
       invuln: 0, hurtTime: 0, alive: true,
       st: null,                            // statistiche correnti, da heroStats()
     };
@@ -225,6 +225,7 @@
   function step(s, cmd, dt) {
     if (s.mode === 'dead') { s.deadTime += dt; updateEnemiesIdle(s, dt); return; }
     if (s.mode === 'levelup') return;          // tempo fermo finché non si sceglie
+    if (s.hitstop > 0) { s.hitstop -= dt; return; }
     s.time += dt;
     updateHero(s, cmd, dt);
     updateWaves(s, dt);
@@ -263,9 +264,18 @@
     h.attacking = Math.max(0, h.attacking - dt);
 
     if (cmd.attack && h.attackCd <= 0) {
+      // il pugno dura quanto l'animazione (js/animations.js), accorciata se i
+      // pugni sono più veloci; il colpo ai nemici parte sul fotogramma d'impatto
+      const T = RG.attackTiming(RG.ANIMATIONS.julius);
+      const dur = Math.min(T.duration, h.st.cooldown);
       h.attackCd = h.st.cooldown;
-      h.attacking = 0.22;
+      h.attacking = dur; h.attackDur = dur;
+      h.impactAt = T.impact * dur / T.duration; h.impactDone = false;
       h.punchCount++;
+      s.events.push({ type: 'attackStart', n: h.punchCount, dur, speed: T.duration / dur });
+    }
+    if (h.attackDur > 0 && !h.impactDone && h.attackDur - h.attacking >= h.impactAt - 1e-6) {
+      h.impactDone = true;
       punch(s);
     }
   }
@@ -274,6 +284,7 @@
     const h = s.hero, A = C.hero.attack;
     const dmg = Math.round(h.st.damage), range = h.st.range;
     const cosArc = Math.cos(A.halfArc);
+    let hits = 0;
     const px = h.x + h.aimX * 26, py = h.y + h.aimY * 26;
     s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount, reach: range / A.range });
     for (const e of s.enemies) {
@@ -288,6 +299,11 @@
       const nx = d > 0 ? dx / d : h.aimX, ny = d > 0 ? dy / d : h.aimY;
       e.kx += nx * A.knockback; e.ky += ny * A.knockback;
       s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg });
+      hits++;
+    }
+    // pausa d'impatto: il mondo si ferma un istante quando il pugno va a segno
+    if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
+      s.hitstop = A.hitstop; s.lastHitstop = s.time;
     }
   }
 
