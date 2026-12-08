@@ -3,11 +3,12 @@
 // angoli di braccia, gambe e busto, e gli arti si disegnano come capsule
 // con luce e ombra. Teste e dettagli sono griglie disegnate a mano.
 // Le figure guardano a destra: il renderer le specchia.
-// 1 pixel dello sprite = RG.SPRITE_SCALE pixel del mondo.
+// 1 pixel delle immagini = RG.SPRITE_SCALE pixel del mondo (= 1 pixel del gioco).
 // Personaggi originali: nessun personaggio di opere esistenti.
 (function (RG) {
   'use strict';
-  RG.SPRITE_SCALE = 1.5;
+  RG.SPRITE_SCALE = 0.75;          // pixel del mondo per pixel dell'immagine
+  const RES = 2;                     // le figure a ossa si disegnano a risoluzione doppia
   const { PB, OUTLINE } = RG.px;
 
   const W = 56, H = 60, ROOT_X = 26, ROOT_Y = 57;   // tela di ogni fotogramma e punto dei piedi
@@ -102,7 +103,7 @@
   // Una posa: hip = anca (relativa ai piedi), lean = inclinazione del busto,
   // gambe e braccia come [angolo segmento alto, angolo segmento basso] in gradi.
   function drawJulius(p) {
-    const pb = new PB(W, H);
+    const pb = new PB(W, H, RES);
     const hip = [ROOT_X + (p.hx || 0), ROOT_Y + (p.hy || -19) - 2];
     const lean = p.lean || 0;
     const neck = add(hip, 180 - lean, 14.5);
@@ -133,10 +134,10 @@
       pb.capsule(br[0], br[1], ha[0], ha[1], 3, 2.8, le);
       pb.blob(ha[0], ha[1] + 0.5, 3.2, 3.2, le);
       const kn = add(ha, ang[1], 1.5);
-      pb.set(kn[0], kn[1], sk[2]);                                   // nocche scoperte
-      pb.set(br[0], br[1], J.gold[3]);                               // borchia dorata
+      pb.dot(kn[0], kn[1], sk[2]);                                   // nocche scoperte
+      pb.dot(br[0], br[1], J.gold[3]);                               // borchia dorata
       pb.blob(sh[0] + (front ? 1 : -1), sh[1] - 1, front ? 3.4 : 3, 2.2, le);   // spallaccio
-      pb.set(sh[0] + (front ? 1 : -1), sh[1] - 2, J.gold[2]);
+      pb.dot(sh[0] + (front ? 1 : -1), sh[1] - 2, J.gold[2]);
       
     }
     if (!tw) arm(shB, p.armB, false);
@@ -176,7 +177,7 @@
     pb.grid(SUN, SUN_PAL, Math.round(bk[0]) - 2, Math.round(bk[1]) - 2);
     const pu = at(0.02, -3.5);
     pb.poly([[pu[0] - 2, pu[1]], [pu[0] + 2, pu[1]], [pu[0] + 2, pu[1] + 4], [pu[0] - 2, pu[1] + 4]], J.leather);
-    pb.set(pu[0], pu[1] + 1, J.gold[2]);
+    pb.dot(pu[0], pu[1] + 1, J.gold[2]);
 
     // sciarpa blu attorno al collo
     pb.blob(neck[0] + 0.5, neck[1] + 1.5, 5, 2.8, J.scarf);
@@ -254,7 +255,7 @@
     '......SSSS....',
   ];
   function drawVampire(p) {
-    const pb = new PB(W, H);
+    const pb = new PB(W, H, RES);
     const hip = [ROOT_X, ROOT_Y - 22 + (p.bob || 0)];
     const neck = add(hip, 180 - (p.lean || 6), 15);
     const flow = p.flow || 0, wave = p.wave || 0;
@@ -321,7 +322,7 @@
     '.....SSSSS....',
   ];
   function drawZombie(p) {
-    const pb = new PB(W, H);
+    const pb = new PB(W, H, RES);
     const hip = [ROOT_X - 1, ROOT_Y - 20 + (p.bob || 0)];
     const neck = add(hip, 180 - (p.lean || 22), 13);
     const shF = [neck[0] + 1.5, neck[1] + 3], shB = [neck[0] - 3, neck[1] + 2.5];
@@ -466,14 +467,14 @@
     out.bat = {
       walk: BAT.map((rows) => {
         const w = Math.max(...rows.map((r) => r.length));
-        const pb = new PB(w + 2, rows.length + 2);
+        const pb = new PB(w + 2, rows.length + 2, RES);
         pb.grid(rows, BAT_PAL, 1, 1);
         pb.outline(OUTLINE);
         return pair(pb);
       }),
     };
     const gem = (pal) => GEM.map((rows) => {
-      const pb = new PB(9, 9);
+      const pb = new PB(9, 9, RES);
       pb.grid(rows, pal, 1, 1);
       pb.outline(OUTLINE);
       return pair(pb);
@@ -512,8 +513,36 @@
     };
     S.hero.stand = S.hero.idle[0];
     S.hero.walk = S.hero.run;
-    S.root = { x: ROOT_X, y: ROOT_Y, w: W, h: H };
+    S.root = { x: ROOT_X * RES, y: ROOT_Y * RES, w: W * RES, h: H * RES };
     Object.assign(S, RG.buildEnemySprites ? RG.buildEnemySprites() : {});
+    S.julius = null;            // fotogrammi dal foglio di andrea, pronti dopo il caricamento
+    loadJulius((J) => { S.julius = J; });
     return S;
   };
+
+  // Julius dal foglio: ogni fotogramma diventa { img, flash, ax, ay }.
+  // flash è la sagoma bianca per quando viene colpito.
+  function loadJulius(done) {
+    const art = RG.JULIUS_ART;
+    if (!art) return;
+    const names = Object.keys(art), out = {};
+    let left = names.length;
+    for (const n of names) {
+      const im = new Image();
+      im.onload = () => {
+        const img = document.createElement('canvas');
+        img.width = im.width; img.height = im.height;
+        img.getContext('2d').drawImage(im, 0, 0);
+        const flash = document.createElement('canvas');
+        flash.width = im.width; flash.height = im.height;
+        const f = flash.getContext('2d');
+        f.drawImage(im, 0, 0);
+        f.globalCompositeOperation = 'source-atop';
+        f.fillStyle = '#fff6e0'; f.fillRect(0, 0, im.width, im.height);
+        out[n] = { img, flash, ax: art[n].ax, ay: art[n].ay };
+        if (--left === 0) done(out);
+      };
+      im.src = art[n].src;
+    }
+  }
 })(window.RG);

@@ -8,10 +8,20 @@
   // luce dall'alto a sinistra, un po' davanti
   const L = (() => { const v = [-0.45, -0.65, 0.62]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
 
-  function PB(w, h) {
-    this.w = w; this.h = h;
-    this.px = new Array(w * h).fill(null);
+  // w, h in unità logiche; s = pixel fisici per unità (2 = disegno a risoluzione doppia:
+  // capsule, poligoni e linee usano i pixel fisici, le griglie a mano vengono
+  // ingrandite con Scale2x che ammorbidisce le diagonali).
+  function PB(w, h, s) {
+    this.s = s || 1;
+    this.w = w * this.s; this.h = h * this.s;
+    this.px = new Array(this.w * this.h).fill(null);
   }
+  // punto logico: riempie s×s pixel fisici
+  PB.prototype.dot = function (x, y, c) {
+    const s = this.s;
+    x = Math.floor(x) * s; y = Math.floor(y) * s;
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) this.set(x + i, y + j, c);
+  };
   PB.prototype.get = function (x, y) {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null;
     return this.px[y * this.w + x];
@@ -27,6 +37,7 @@
   // diventano ombra: così le parti sovrapposte restano leggibili.
   PB.prototype.capsule = function (ax, ay, bx, by, ra, rb, ramp, opt) {
     opt = opt || {};
+    const S = this.s; ax *= S; ay *= S; bx *= S; by *= S; ra *= S; rb *= S;
     const r = Math.max(ra, rb);
     const x0 = Math.floor(Math.min(ax, bx) - r - 1), x1 = Math.ceil(Math.max(ax, bx) + r + 1);
     const y0 = Math.floor(Math.min(ay, by) - r - 1), y1 = Math.ceil(Math.max(ay, by) + r + 1);
@@ -53,6 +64,7 @@
   // Ellisse piena con la stessa luce delle capsule.
   PB.prototype.blob = function (cx, cy, rx, ry, ramp, opt) {
     opt = opt || {};
+    const S = this.s; cx *= S; cy *= S; rx *= S; ry *= S;
     for (let y = Math.floor(cy - ry - 1); y <= Math.ceil(cy + ry + 1); y++) {
       for (let x = Math.floor(cx - rx - 1); x <= Math.ceil(cx + rx + 1); x++) {
         const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
@@ -70,6 +82,7 @@
   // Poligono pieno: bordo in alto/sinistra illuminato, in basso/destra in ombra.
   PB.prototype.poly = function (pts, ramp, opt) {
     opt = opt || {};
+    const S = this.s; pts = pts.map(([x, y]) => [x * S, y * S]);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
     const inside = (px, py) => {
@@ -100,6 +113,7 @@
 
   // Linea di 1 pixel (Bresenham).
   PB.prototype.line = function (ax, ay, bx, by, c) {
+    const S = this.s; ax *= S; ay *= S; bx *= S; by *= S;
     ax = Math.round(ax); ay = Math.round(ay); bx = Math.round(bx); by = Math.round(by);
     const dx = Math.abs(bx - ax), dy = -Math.abs(by - ay), sx = ax < bx ? 1 : -1, sy = ay < by ? 1 : -1;
     let err = dx + dy;
@@ -114,6 +128,7 @@
 
   // Griglia di caratteri ('.' = vuoto) con la sua palette.
   PB.prototype.grid = function (rows, pal, ox, oy) {
+    if (this.s === 2) { rows = scale2x(rows); ox *= 2; oy *= 2; }
     for (let y = 0; y < rows.length; y++)
       for (let x = 0; x < rows[y].length; x++) {
         const ch = rows[y][x];
@@ -121,6 +136,27 @@
         this.set(ox + x, oy + y, pal[ch] || '#ff00ff');
       }
   };
+
+  // Scale2x (EPX): raddoppia una griglia di caratteri ammorbidendo le diagonali.
+  function scale2x(rows) {
+    const h = rows.length, w = Math.max(...rows.map((r) => r.length));
+    const at = (x, y) => (y < 0 || y >= h || x < 0 || x >= w ? '.' : rows[y][x] || '.');
+    const out = [];
+    for (let y = 0; y < h; y++) {
+      let r0 = '', r1 = '';
+      for (let x = 0; x < w; x++) {
+        const P = at(x, y), A = at(x, y - 1), B = at(x + 1, y), C = at(x - 1, y), D = at(x, y + 1);
+        let e0 = P, e1 = P, e2 = P, e3 = P;
+        if (C === A && C !== D && A !== B) e0 = A;
+        if (A === B && A !== C && B !== D) e1 = B;
+        if (D === C && D !== B && C !== A) e2 = C;
+        if (B === D && B !== A && D !== C) e3 = D;
+        r0 += e0 + e1; r1 += e2 + e3;
+      }
+      out.push(r0, r1);
+    }
+    return out;
+  }
 
   // Contorno scuro attorno alla figura.
   PB.prototype.outline = function (c) {
@@ -159,5 +195,5 @@
     };
   }
 
-  RG.px = { PB, rnd, OUTLINE: '#120a16' };
+  RG.px = { PB, rnd, scale2x, OUTLINE: '#120a16' };
 })(window.RG);

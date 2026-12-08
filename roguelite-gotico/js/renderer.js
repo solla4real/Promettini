@@ -55,8 +55,9 @@
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       cssW = canvas.clientWidth; cssH = canvas.clientHeight;
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
-      // pixel interi: circa 380 pixel di gioco (570 di mondo) sul lato corto
-      px = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 380));
+      // pixel interi: circa 760 pixel di gioco (570 di mondo) sul lato corto,
+      // la stessa densità dei fotogrammi di Julius
+      px = Math.max(1, Math.round(Math.min(canvas.width, canvas.height) / 760));
       low.width = Math.ceil(canvas.width / px); low.height = Math.ceil(canvas.height / px);
       zoom = px * W2B / dpr;                // px CSS per pixel del mondo
     }
@@ -75,6 +76,12 @@
           case 'punch': {
             // esplosione dorata sul pugno, come nel foglio di riferimento
             const f = state.hero.facing, h = state.hero;
+            if (sprites.julius) {
+              // il lampo dorato è già nel fotogramma del pugno: solo scintille
+              const bx = h.x + f * (42 + Math.random() * 4), by = h.y - 50 + (Math.random() - 0.5) * 6;
+              for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
+              break;
+            }
             const bx = h.x + f * (27 + Math.random() * 4), by = h.y - 49 + ev.ay * 8 + (Math.random() - 0.5) * 6;
             particles.push({ kind: 'burst', x: bx, y: by, f, t: 0, life: 0.16, rot: Math.random() * 6 });
             if (ev.n % 2) for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
@@ -283,11 +290,12 @@
     }
 
     function drawHero(h, state) {
-      const S = sprites.hero, R0 = sprites.root;
+      const S = sprites.hero, R0 = sprites.root, J = sprites.julius;
       ctx.save();
       ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
-      drawShadow(15, 5);
+      drawShadow(J ? 20 : 15, J ? 6 : 5);
       ctx.restore();
+      if (J) { drawJulius(h, state, J); return; }
       let fr;
       if (!h.alive) fr = S.defeated;
       else if (h.hurtTime > 0.08) fr = S.hurt;
@@ -310,6 +318,49 @@
           const side = Math.random() < 0.5 ? -1 : 1;
           particles.push({ kind: 'crackle', x: h.x + h.facing * (side > 0 ? 14 : -10) + (Math.random() - 0.5) * 8,
             y: h.y - 34 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
+        }
+      }
+    }
+
+    // Julius dal foglio: un fotogramma per mossa, animato con piccoli
+    // sobbalzi (corsa), respiro (fermo) e rinculo (colpito).
+    function drawJulius(h, state, J) {
+      const k = RG.SPRITE_SCALE;
+      let fr = J.idle, dy = 0, dx = 0;
+      if (!h.alive) fr = J.defeated;
+      else if (h.attacking > 0) {
+        fr = J.attack;
+        dx = (h.attacking > 0.14 ? 1 : 0) * k * 2;       // affondo in avanti
+      } else if (h.moving) {
+        fr = J.run;
+        const ph = h.walkTime * 9 * Math.PI;
+        dy = -Math.abs(Math.sin(ph)) * 3 * k;             // passi
+      } else {
+        dy = -Math.round((Math.sin(clock * 3) + 1) * 0.5) * k;   // respiro
+      }
+      if (h.alive && h.hurtTime > 0.08) dx -= 2 * k;     // rinculo
+      const img = h.hurtTime > 0.16 && h.alive ? fr.flash : fr.img;
+      const blink = h.invuln > 0 && h.alive && Math.floor(h.invuln * 20) % 2 === 0;
+      if (blink) ctx.globalAlpha = 0.5;
+      drawSprite(img, h.x + h.facing * dx, h.y + dy, h.facing, 0, fr.ax, fr.ay);
+      ctx.globalAlpha = 1;
+      if (specialT > 0 && h.alive) {
+        // mossa speciale: alone d'aurora attorno a Julius
+        const a = Math.min(1, specialT * 3);
+        ctx.save();
+        ctx.globalAlpha = 0.35 * a;
+        ctx.fillStyle = COL.gold;
+        ctx.beginPath(); ctx.ellipse(h.x, h.y - 38, 34, 46, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      // da fermo: piccole scariche dorate attorno ai pugni (come nel foglio)
+      if (h.alive && !h.moving && h.attacking <= 0 && state.mode === 'playing') {
+        auraT -= 1 / 60;
+        if (auraT <= 0) {
+          auraT = 0.12 + Math.random() * 0.2;
+          const side = Math.random() < 0.5 ? -1 : 1;
+          particles.push({ kind: 'crackle', x: h.x + side * 22 + (Math.random() - 0.5) * 8,
+            y: h.y - 38 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
         }
       }
     }
