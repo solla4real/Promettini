@@ -84,7 +84,7 @@ Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel 
 
 ## Animazioni di Julius
 
-- I fotogrammi stanno in `assets/sprites/julius/`, uno per file: `idle_0.png` … `idle_3.png`, `run_0..3`, `attack_0..3`, `hurt_0`, `defeat_0..3`.
+- I fotogrammi stanno in `assets/sprites/julius/`, uno per file: `idle_0..5`, `run_0..7`, `attack_0..5`, `hurt_0..2`, `defeat_0..5`.
 - Ogni PNG è 130×126 px, sfondo trasparente, con i piedi nel pixel (51, 114) e Julius che guarda a destra. Per sostituire un fotogramma basta sovrascrivere il file; per cambiarne il numero o la velocità si modifica `js/animations.js`.
 - La macchina a stati (`js/animator.js`) non lascia che idle o run interrompano il pugno o la sconfitta. Il pugno si può ripetere (raffica); la sconfitta resta sull'ultimo fotogramma.
 - Il fotogramma d'impatto dell'attacco (`impactFrame`) è anche il momento in cui la simulazione colpisce i nemici e fa la pausa d'impatto; il renderer aggiunge onda d'urto e scossa. La scritta "Sei caduto" arriva quando finisce l'animazione di sconfitta.

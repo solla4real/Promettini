@@ -67,12 +67,13 @@
     };
     anim.on.frame = (name, i) => {
       const h = heroRef; if (!h) return;
-      if (name === 'run' && i % 2 === 0) particles.push(dust(h.x - h.facing * (6 + Math.random() * 6), h.y));
-      if (name === 'attack' && i === 1 && h.punchCount % 2 === 0) {
-        const fr = juliusSet.frames.attack[1];
+      const A = JDEF.anims[name];
+      if (name === 'run' && (A.dustFrames || []).includes(i)) particles.push(dust(h.x - h.facing * (6 + Math.random() * 6), h.y));
+      if (name === 'attack' && i === A.ghostFrame && h.punchCount % 2 === 0) {
+        const fr = juliusSet.frames.attack[i];
         if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x - h.facing * 7, y: h.y, f: h.facing, t: 0, life: 0.14 });
       }
-      if (name === 'defeat' && i === 2) {
+      if (name === 'defeat' && i === A.landFrame) {
         for (let k = 0; k < 10; k++) particles.push(dust(h.x + (Math.random() - 0.5) * 40, h.y));
         shake = Math.max(shake, 5);
       }
