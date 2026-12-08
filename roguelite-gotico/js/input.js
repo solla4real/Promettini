@@ -1,5 +1,6 @@
 // Input: tastiera, mouse e touch tradotti in un unico comando
-// { mx, my, attack, confirm }. Il comando non dipende dal dispositivo.
+// { mx, my, attack, confirm, pick, nav, tap }. Il comando non dipende dal dispositivo.
+// pick, nav e tap servono per i menu (scelta del level up) e valgono una volta per pressione.
 (function (RG) {
   'use strict';
 
@@ -7,6 +8,9 @@
     const keys = new Set();
     let mouseAttack = false;
     let confirm = false;
+    let pick = 0;          // 1, 2 o 3 premuto sulla tastiera
+    let nav = 0;           // -1 / +1 con le frecce o WASD
+    let tap = null;        // {x, y} in px CSS dell'ultimo clic o tocco
     const JOY_RADIUS = 56;                // px CSS
     const touch = {
       joyId: null, joyX: 0, joyY: 0, joyDX: 0, joyDY: 0,
@@ -24,6 +28,11 @@
     window.addEventListener('keydown', (e) => {
       if (MOVE[e.code] || CONFIRM_KEYS.includes(e.code)) e.preventDefault();
       if (!e.repeat && CONFIRM_KEYS.includes(e.code)) confirm = true;
+      if (!e.repeat) {
+        const d = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3 }[e.code];
+        if (d) pick = d;
+        if (MOVE[e.code]) nav = MOVE[e.code][0] + MOVE[e.code][1];
+      }
       keys.add(e.code);
       usingTouch = false;
     });
@@ -40,6 +49,8 @@
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       confirm = true;
+      const p0 = local(e);
+      tap = { x: p0.x, y: p0.y };
       if (e.pointerType === 'mouse') {
         if (e.button === 0) mouseAttack = true;
         return;
@@ -88,8 +99,9 @@
           if (d > 6) { const k = Math.min(1, d / JOY_RADIUS) / d; mx = touch.joyDX * k; my = touch.joyDY * k; }
         }
         const attack = mouseAttack || touch.attackIds.size > 0 || ATTACK_KEYS.some((k) => keys.has(k));
-        const c = confirm; confirm = false;
-        return { mx, my, attack, confirm: c };
+        const out = { mx, my, attack, confirm, pick, nav, tap };
+        confirm = false; pick = 0; nav = 0; tap = null;
+        return out;
       },
       // Solo per il renderer: dove disegnare i comandi touch.
       view() {

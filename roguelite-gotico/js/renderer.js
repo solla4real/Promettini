@@ -17,6 +17,11 @@
     // vampiro
     vSkin: '#d8d2e4', vHair: '#17121f', vCoat: '#4b2d6e', vCoatDark: '#331e4c',
     vCape: '#0e0b14', vLining: '#9e1430', vEye: '#ff2a3d', vPants: '#1d1824',
+    // zombie e pipistrello
+    zSkin: '#7f9a6e', zSkinDark: '#5d7552', zRag: '#4e4438', zRagDark: '#3a3229', zEye: '#e8f07a',
+    batWing: '#5a3d7a', batBody: '#6e4f94',
+    // esperienza
+    xpLow: '#7fe3ff', xpMid: '#ffd56b', xpHigh: '#ff5a8a',
   };
 
   RG.createRenderer = function (canvas) {
@@ -28,6 +33,9 @@
     const particles = [];   // effetti brevi in coordinate del mondo
     const texts = [];       // numeri dei danni
     let clock = 0;
+    let banner = null;      // scritta grande al centro: { text, sub, t, life, color }
+    let cards = [];         // rettangoli delle carte del level up, per il tocco
+    let levelUpClock = 0;   // da quanto è aperta la scelta (per l'animazione)
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -120,8 +128,8 @@
             particles.push({ kind: 'star', x: ev.x, y: ev.y + 2, t: 0, life: 0.12 });
             break;
           case 'kill':
-            for (let i = 0; i < 16; i++) particles.push(ash(ev.x, ev.y - 14));
-            particles.push({ kind: 'corpse', x: ev.x, y: ev.y, facing: ev.facing, t: 0, life: 0.55 });
+            for (let i = 0; i < (ev.enemy === 'bat' ? 6 : 16); i++) particles.push(ash(ev.x, ev.y - (ev.enemy === 'bat' ? 22 : 14)));
+            if (ev.enemy !== 'bat') particles.push({ kind: 'corpse', x: ev.x, y: ev.y, facing: ev.facing, enemy: ev.enemy, t: 0, life: 0.55 });
             shake = Math.max(shake, 2.5);
             break;
           case 'spawn':
@@ -135,6 +143,27 @@
           case 'heroDied':
             shake = 14;
             break;
+          case 'xp':
+            for (let i = 0; i < 3; i++) particles.push(spark(ev.x, ev.y, gemColor(ev.v)));
+            break;
+          case 'wave':
+            if (ev.n > 1) {
+              const sub = ev.special === 'swarm' ? 'Uno sciame di pipistrelli!'
+                : ev.special === 'ring' ? 'Sei accerchiato!' : 'La notte si fa più fitta';
+              banner = { text: `ONDATA ${ev.n}`, sub, t: 0, life: 2.4, color: '#ff4d66' };
+            }
+            break;
+          case 'levelUp':
+            levelUpClock = 0;
+            for (let i = 0; i < 18; i++) particles.push(spark(ev.x, ev.y - 20, COL.gold));
+            break;
+          case 'upgrade':
+            texts.push({ x: ev.x, y: ev.y - 52, text: 'ドン!', color: COL.gold, t: 0, life: 0.9 });
+            break;
+          case 'push':
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r, t: 0, life: 0.45 });
+            shake = Math.max(shake, 5);
+            break;
         }
       }
       state.events.length = 0;
@@ -147,6 +176,9 @@
       const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 70;
       return { kind: 'ash', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, t: 0, life: 0.7 + Math.random() * 0.5,
         color: Math.random() < 0.35 ? COL.blood : '#2a2433' };
+    }
+    function gemColor(v) {
+      return v >= 10 ? COL.xpHigh : v >= 3 ? COL.xpMid : COL.xpLow;
     }
     function mist(x, y) {
       return { kind: 'mist', x: x + (Math.random() - 0.5) * 26, y: y + (Math.random() - 0.5) * 16,
@@ -187,6 +219,9 @@
       }
       ctx.globalCompositeOperation = 'source-over';
 
+      // gemme d'esperienza a terra
+      for (const g of state.gems) if (inView(g.x, g.y)) drawGem(g);
+
       // ombre a terra e sprite ordinati per profondità (y dei piedi)
       const list = [];
       for (const o of state.zone.obstacles) {
@@ -201,7 +236,7 @@
       list.sort((a, b) => a.y - b.y);
       for (const it of list) {
         if (it.o) drawObstacle(it.o);
-        else if (it.e) drawVampire(it.e);
+        else if (it.e) drawEnemy(it.e);
         else if (it.corpse) drawCorpse(it.corpse);
         else drawHero(h, state);
       }
@@ -233,8 +268,11 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       drawHud(state);
       if (view.usingTouch || ('ontouchstart' in window)) drawTouch(view, state);
+      drawBanner(dt);
       if (overlay === 'title') drawTitle();
       else if (state.mode === 'dead') drawDeath(state);
+      else if (state.mode === 'levelup') drawLevelUp(state, view.selected || 0, dt);
+      else cards = [];
     }
 
     // ---------- personaggi ----------
@@ -382,11 +420,100 @@
       ctx.fillStyle = c(COL.vHair);
       ctx.beginPath(); ctx.moveTo(-6, -40); ctx.quadraticCurveTo(-4, -49, 4, -47); ctx.lineTo(7, -43);
       ctx.lineTo(1, -45); ctx.lineTo(-2, -41); ctx.closePath(); ctx.fill();
+      // bagliore degli occhi senza shadowBlur: regge anche 200 nemici
+      if (!flash) { ctx.fillStyle = 'rgba(255,42,61,0.3)'; ctx.fillRect(1.5, -43, 5.5, 4.8); }
       ctx.fillStyle = flash ? '#fff' : COL.vEye;
-      ctx.shadowColor = COL.vEye; ctx.shadowBlur = flash ? 0 : 6;
       ctx.fillRect(3, -41.5, 2.5, 1.8);
-      ctx.shadowBlur = 0;
       ctx.restore();
+    }
+
+    function drawEnemy(e) {
+      if (e.type === 'zombie') drawZombie(e);
+      else if (e.type === 'bat') drawBat(e);
+      else drawVampire(e);
+    }
+
+    function drawZombie(e) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      drawShadow(14, 5);
+      ctx.scale(e.facing, 1);
+      const flash = e.flash > 0;
+      const c = (col) => (flash ? '#ffffff' : col);
+      const step = Math.sin(e.walkTime * 5);
+      const lean = 0.12 + Math.sin(e.walkTime * 2.5) * 0.05;     // ciondola in avanti
+      // gambe trascinate
+      ctx.fillStyle = c(COL.zRagDark);
+      ctx.fillRect(-6 + step * 2, -14, 6, 13); ctx.fillRect(1 - step * 2, -14, 6, 13);
+      ctx.fillStyle = c(COL.zSkinDark); ctx.fillRect(-6 + step * 2, -3, 7, 3); ctx.fillRect(1 - step * 2, -3, 7, 3);
+      ctx.rotate(lean);
+      // busto in stracci
+      ctx.fillStyle = c(COL.zRag);
+      ctx.beginPath();
+      ctx.moveTo(-9, -34); ctx.lineTo(9, -34); ctx.lineTo(10, -12); ctx.lineTo(5, -15); ctx.lineTo(1, -11);
+      ctx.lineTo(-3, -15); ctx.lineTo(-10, -12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c(COL.zRagDark); ctx.fillRect(-7, -27, 4, 9); ctx.fillRect(3, -31, 3, 6);
+      // braccia tese in avanti
+      ctx.fillStyle = c(COL.zSkin);
+      ctx.save(); ctx.translate(4, -31); ctx.rotate(-1.45 + step * 0.1);
+      ctx.fillRect(-2.5, 0, 5, 16); ctx.restore();
+      ctx.save(); ctx.translate(-2, -30); ctx.rotate(-1.35 - step * 0.1);
+      ctx.fillStyle = c(COL.zSkinDark); ctx.fillRect(-2.5, 0, 5, 15); ctx.restore();
+      // testa
+      ctx.fillStyle = c(COL.zSkin);
+      ctx.beginPath(); ctx.arc(2, -40, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c('#2b2a22');
+      ctx.fillRect(-4, -46, 7, 2); ctx.fillRect(-5, -44, 3, 4);           // capelli radi
+      ctx.fillStyle = c('#3a2a24'); ctx.fillRect(2, -36.5, 5, 1.6);       // bocca
+      ctx.fillStyle = flash ? '#fff' : COL.zEye;
+      ctx.fillRect(3.5, -42, 2.2, 2.2);
+      ctx.restore();
+    }
+
+    function drawBat(e) {
+      ctx.save();
+      const bob = Math.sin(e.walkTime * 7) * 3;
+      ctx.translate(e.x, e.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(0, -24 + bob);
+      ctx.scale(e.facing * 1.3, 1.3);
+      const flash = e.flash > 0;
+      const flap = Math.sin(e.walkTime * 26);
+      ctx.fillStyle = flash ? '#fff' : COL.batWing;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(0, -1);
+        ctx.lineTo(side * 7, -6 - flap * 6);
+        ctx.lineTo(side * 15, -3 - flap * 8);
+        ctx.lineTo(side * 12, 2 - flap * 3);
+        ctx.lineTo(side * 8, 0);
+        ctx.lineTo(side * 4, 3);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = flash ? '#fff' : COL.batBody;
+      ctx.beginPath(); ctx.ellipse(0, 0, 4, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(-2, -8); ctx.lineTo(0, -4); ctx.lineTo(2, -8); ctx.lineTo(3, -4); ctx.fill();
+      ctx.fillStyle = flash ? '#fff' : COL.vEye;
+      ctx.fillRect(0.5, -2.5, 1.6, 1.4); ctx.fillRect(2.5, -2.5, 1.2, 1.4);
+      ctx.restore();
+    }
+
+    function drawGem(g) {
+      const col = gemColor(g.v);
+      const size = g.v >= 10 ? 6 : g.v >= 3 ? 5 : 4;
+      const bob = g.pull ? 0 : Math.sin(clock * 4 + g.x * 0.05) * 1.5;
+      const y = g.y - 6 + bob;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,240,200,0.12)';
+      ctx.beginPath(); ctx.arc(g.x, y, size * 2.2, 0, 7); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(g.x, y - size * 1.3); ctx.lineTo(g.x + size, y); ctx.lineTo(g.x, y + size * 1.3); ctx.lineTo(g.x - size, y);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillRect(g.x - size * 0.35, y - size * 0.6, size * 0.35, size * 0.5);
     }
 
     function drawCorpse(p) {
@@ -395,9 +522,9 @@
       ctx.save(); ctx.translate(p.x, p.y);
       ctx.scale(p.facing, 1 - k * 0.8);
       ctx.globalAlpha = 1 - k;
-      ctx.fillStyle = '#2a2433';
+      ctx.fillStyle = p.enemy === 'zombie' ? '#3d4a34' : '#2a2433';
       ctx.beginPath(); ctx.ellipse(0, -14, 9, 18, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = COL.vEye; ctx.fillRect(3, -32, 2.5, 1.8);
+      ctx.fillStyle = p.enemy === 'zombie' ? COL.zEye : COL.vEye; ctx.fillRect(3, -32, 2.5, 1.8);
       ctx.restore();
     }
 
@@ -588,6 +715,15 @@
             ctx.fillStyle = `rgba(140,90,190,${0.35 * (1 - k)})`;
             ctx.beginPath(); ctx.arc(p.x, p.y, 6 + k * 14, 0, 7); ctx.fill();
             break;
+          case 'ring': {
+            // onda dorata del respiro all'uscita dal level up
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(242,193,78,${0.8 * (1 - k)})`;
+            ctx.lineWidth = 10 * (1 - k) + 2;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * (0.3 + k * 0.8), p.r * (0.3 + k * 0.8) * 0.75, 0, 0, 7); ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
           // 'corpse' è disegnato con gli sprite, in ordine di profondità
         }
       }
@@ -637,20 +773,122 @@
     function drawHud(state) {
       const h = state.hero;
       const pad = 14;
+      // esperienza: barra sottile lungo tutto il bordo alto
+      const xh = 8;
+      ctx.fillStyle = 'rgba(10,6,18,0.85)'; ctx.fillRect(0, 0, cssW, xh + 2);
+      const xf = state.mode === 'levelup' ? 1 : Math.min(1, state.xp / state.xpNext);
+      const xg = ctx.createLinearGradient(0, 0, cssW, 0);
+      xg.addColorStop(0, '#4fb8e8'); xg.addColorStop(1, '#9ff0ff');
+      ctx.fillStyle = xg; ctx.fillRect(0, 0, cssW * xf, xh);
+      ctx.fillStyle = COL.goldDeep; ctx.fillRect(0, xh, cssW, 2);
+      const top = pad + xh;
       // salute
       const bw = Math.min(220, cssW * 0.4), bh = 14;
-      ctx.fillStyle = 'rgba(10,6,18,0.75)'; ctx.fillRect(pad - 3, pad - 3, bw + 6, bh + 6);
-      ctx.fillStyle = '#3a1020'; ctx.fillRect(pad, pad, bw, bh);
+      ctx.fillStyle = 'rgba(10,6,18,0.75)'; ctx.fillRect(pad - 3, top - 3, bw + 6, bh + 6);
+      ctx.fillStyle = '#3a1020'; ctx.fillRect(pad, top, bw, bh);
       const frac = Math.max(0, h.hp / h.maxHp);
-      const gr = ctx.createLinearGradient(0, pad, 0, pad + bh);
+      const gr = ctx.createLinearGradient(0, top, 0, top + bh);
       gr.addColorStop(0, '#ff4d66'); gr.addColorStop(1, '#a3122c');
-      ctx.fillStyle = gr; ctx.fillRect(pad, pad, bw * frac, bh);
-      ctx.strokeStyle = COL.goldDeep; ctx.lineWidth = 1.5; ctx.strokeRect(pad - 0.5, pad - 0.5, bw + 1, bh + 1);
-      panelText(`${Math.ceil(h.hp)} / ${h.maxHp}`, pad + bw / 2, pad + bh / 2 + 1, 'center', 11, '#fff');
-      panelText(state.zone.def.name, pad, pad + bh + 16, 'left', 13, '#cdb8f0');
-      // tempo e vampiri sconfitti
-      panelText(fmtTime(state.time), cssW - pad, pad + 8, 'right', 20, COL.gold);
-      panelText(`🦇 ${state.kills}`, cssW - pad, pad + 34, 'right', 17, '#f0e6ff');
+      ctx.fillStyle = gr; ctx.fillRect(pad, top, bw * frac, bh);
+      ctx.strokeStyle = COL.goldDeep; ctx.lineWidth = 1.5; ctx.strokeRect(pad - 0.5, top - 0.5, bw + 1, bh + 1);
+      panelText(`${Math.ceil(h.hp)} / ${Math.round(h.maxHp)}`, pad + bw / 2, top + bh / 2 + 1, 'center', 11, '#fff');
+      panelText(`Liv. ${state.level}`, pad, top + bh + 17, 'left', 15, '#9ff0ff');
+      panelText(state.zone.def.name + (state.wave ? ` · Ondata ${state.wave}` : ''), pad, top + bh + 37, 'left', 13, '#cdb8f0');
+      // tempo e nemici sconfitti
+      panelText(fmtTime(state.time), cssW - pad, top + 8, 'right', 20, COL.gold);
+      panelText(`🦇 ${state.kills}`, cssW - pad, top + 34, 'right', 17, '#f0e6ff');
+    }
+
+    function drawBanner(dt) {
+      if (!banner) return;
+      banner.t += dt;
+      if (banner.t >= banner.life) { banner = null; return; }
+      const k = banner.t / banner.life;
+      const a = k < 0.12 ? k / 0.12 : k > 0.75 ? (1 - k) / 0.25 : 1;
+      const pop = k < 0.12 ? 1.4 - k / 0.12 * 0.4 : 1;
+      const big = Math.min(44, cssW / 10) * pop;
+      ctx.globalAlpha = a;
+      panelText(banner.text, cssW / 2, cssH * 0.24, 'center', big, banner.color);
+      panelText(banner.sub, cssW / 2, cssH * 0.24 + big * 0.85, 'center', 16, '#f0e6ff');
+      ctx.globalAlpha = 1;
+    }
+
+    // ---------- scelta del potenziamento ----------
+    function wrap(text, maxW) {
+      const words = text.split(' '), lines = [];
+      let line = '';
+      for (const w of words) {
+        const t = line ? line + ' ' + w : w;
+        if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = w; } else line = t;
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function drawLevelUp(state, selected, dt) {
+      levelUpClock += dt;
+      veil(0.6);
+      const k = Math.min(1, levelUpClock / 0.25);
+      const big = Math.min(44, cssW / 10);
+      ctx.globalAlpha = k;
+      panelText('LIVELLO ' + (state.level - state.pendingLevels + 1) + '!', cssW / 2, cssH * 0.16, 'center', big, COL.gold);
+      panelText('Scegli un potenziamento', cssW / 2, cssH * 0.16 + big * 0.85, 'center', 16, '#f0e6ff');
+      // tre carte affiancate, o in colonna se lo schermo è stretto
+      const list = state.choices.map((id) => RG.sim.describeChoice(state, id));
+      const vertical = cssW < 560;
+      const cw = vertical ? Math.min(340, cssW - 40) : Math.min(200, (cssW - 80) / 3);
+      const ch = vertical ? 92 : 210;
+      const gap = vertical ? 12 : 18;
+      const totalW = vertical ? cw : cw * 3 + gap * 2;
+      const totalH = vertical ? ch * 3 + gap * 2 : ch;
+      const x0 = (cssW - totalW) / 2;
+      const y0 = Math.max(cssH * 0.16 + big + 16, (cssH - totalH) / 2 + 20);
+      cards = [];
+      const touch = 'ontouchstart' in window;
+      list.forEach((c, i) => {
+        const x = vertical ? x0 : x0 + i * (cw + gap);
+        const y = (vertical ? y0 + i * (ch + gap) : y0) + (1 - k) * 30;
+        cards.push({ x, y, w: cw, h: ch });
+        const sel = i === selected;
+        ctx.fillStyle = sel ? 'rgba(60,36,86,0.97)' : 'rgba(30,20,46,0.95)';
+        ctx.fillRect(x, y, cw, ch);
+        ctx.strokeStyle = sel ? COL.gold : '#6b5290'; ctx.lineWidth = sel ? 3 : 1.5;
+        ctx.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+        if (sel) {
+          ctx.globalAlpha = k * (0.4 + 0.3 * Math.sin(levelUpClock * 6));
+          ctx.strokeRect(x - 4, y - 4, cw + 8, ch + 8);
+          ctx.globalAlpha = k;
+        }
+        const lvTxt = c.max === Infinity ? '' : c.isNew ? 'NUOVO' : `Liv. ${c.level}/${c.max}`;
+        const key = touch ? '' : `${i + 1}`;
+        if (vertical) {
+          panelText(c.icon, x + 34, y + ch / 2, 'center', 30, '#fff');
+          panelText(c.name, x + 66, y + 24, 'left', 17, COL.gold);
+          ctx.font = '14px Georgia, serif';
+          wrap(c.desc, cw - 80).slice(0, 2).forEach((l, j) => panelText(l, x + 66, y + 48 + j * 18, 'left', 14, '#eee6ff'));
+          panelText(lvTxt, x + cw - 10, y + 16, 'right', 11, c.isNew ? '#9ff0ff' : '#cdb8f0');
+          if (key) panelText(key, x + 10, y + 14, 'left', 12, '#8f7bb0');
+        } else {
+          if (key) panelText(key, x + 12, y + 16, 'left', 13, '#8f7bb0');
+          panelText(lvTxt, x + cw - 10, y + 16, 'right', 11, c.isNew ? '#9ff0ff' : '#cdb8f0');
+          panelText(c.icon, x + cw / 2, y + 62, 'center', 40, '#fff');
+          panelText(c.name, x + cw / 2, y + 112, 'center', 17, COL.gold);
+          ctx.font = '14px Georgia, serif';
+          wrap(c.desc, cw - 24).slice(0, 3).forEach((l, j) => panelText(l, x + cw / 2, y + 142 + j * 19, 'center', 14, '#eee6ff'));
+        }
+      });
+      const hint = touch ? 'Tocca una carta' : '1, 2, 3 · oppure frecce e Invio · oppure clic';
+      panelText(hint, cssW / 2, Math.min(cssH - 24, y0 + totalH + 30), 'center', 14, '#cdb8f0');
+      ctx.globalAlpha = 1;
+    }
+
+    // Carta del level up sotto un punto dello schermo (px CSS), o -1.
+    function cardAt(x, y) {
+      for (let i = 0; i < cards.length; i++) {
+        const c = cards[i];
+        if (x >= c.x && x <= c.x + c.w && y >= c.y && y <= c.y + c.h) return i;
+      }
+      return -1;
     }
 
     function drawTouch(view, state) {
@@ -703,7 +941,8 @@
       const big = Math.min(54, cssW / 8);
       panelText('SEI CADUTO', cssW / 2, cssH * 0.34, 'center', big, '#ff4d66');
       panelText(`Resistito: ${fmtTime(state.time)}`, cssW / 2, cssH * 0.34 + big, 'center', 18, '#f0e6ff');
-      panelText(`Vampiri sconfitti: ${state.kills}`, cssW / 2, cssH * 0.34 + big + 26, 'center', 18, '#f0e6ff');
+      panelText(`Nemici sconfitti: ${state.kills}`, cssW / 2, cssH * 0.34 + big + 26, 'center', 18, '#f0e6ff');
+      panelText(`Livello ${state.level} · Ondata ${Math.max(1, state.wave)}`, cssW / 2, cssH * 0.34 + big + 52, 'center', 18, '#9ff0ff');
       if (RG.sim.canRestart(state) && Math.floor(clock * 2) % 2 === 0) {
         const touch = 'ontouchstart' in window;
         panelText(touch ? 'Tocca per ricominciare' : 'Premi Invio o clicca per ricominciare', cssW / 2, cssH * 0.7, 'center', 17, '#fff');
@@ -711,6 +950,6 @@
       ctx.globalAlpha = 1;
     }
 
-    return { draw, resize };
+    return { draw, resize, cardAt };
   };
 })(window.RG);

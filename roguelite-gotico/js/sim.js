@@ -153,13 +153,46 @@
       moving: false, walkTime: 0,
       attackCd: 0, attacking: 0, punchCount: 0,
       invuln: 0, hurtTime: 0, alive: true,
+      st: null,                            // statistiche correnti, da heroStats()
     };
   }
 
-  function makeEnemy(type, x, y, id) {
+  // Statistiche dell'eroe: valori base del config più i potenziamenti presi.
+  function heroStats(s) {
+    const H = C.hero, A = H.attack, u = s.upg;
+    const lv = (id) => u[id] || 0;
+    const per = (id) => upgradeDef(id).per;
+    const st = {
+      maxHp: H.maxHp + lv('hp') * per('hp'),
+      damage: A.damage * (1 + lv('damage') * per('damage')),
+      cooldown: A.cooldown / (1 + lv('rate') * per('rate')),
+      range: A.range * (1 + lv('reach') * per('reach')),
+      speed: H.speed * (1 + lv('speed') * per('speed')),
+      magnet: C.xp.magnet * (1 + lv('magnet') * per('magnet')),
+      regen: lv('regen') * per('regen'),
+      armor: lv('armor') * per('armor'),
+    };
+    s.hero.st = st;
+    s.hero.maxHp = st.maxHp;
+  }
+
+  function upgradeDef(id) {
+    if (id === C.fallbackUpgrade.id) return C.fallbackUpgrade;
+    for (const u of C.upgrades) if (u.id === id) return u;
+    return null;
+  }
+
+  function xpForLevel(level) {
+    // esperienza per passare da `level` a `level + 1`
+    const X = C.xp;
+    return Math.round((X.first + (level - 1) * X.add) * Math.pow(X.growth, level - 1));
+  }
+
+  function makeEnemy(type, x, y, id, hpMult) {
     const d = C.enemies[type];
+    const hp = Math.round(d.hp * (hpMult || 1));
     return {
-      id, type, x, y, r: d.radius, hp: d.hp, maxHp: d.hp,
+      id, type, x, y, r: d.radius, hp, maxHp: hp,
       kx: 0, ky: 0, facing: 1, contactCd: 0, flash: 0, walkTime: Math.random() * 10,
     };
   }
@@ -169,25 +202,35 @@
     const rng = mulberry32(seed);
     const zone = generateZone(rng, C.zones[0]);
     zone.seed = seed;
-    return {
-      mode: 'playing',            // 'playing' | 'dead'
+    const s = {
+      mode: 'playing',            // 'playing' | 'levelup' | 'dead'
       time: 0, deadTime: 0,
       rng, zone,
       hero: makeHero(zone.spawn.x, zone.spawn.y),
       enemies: [], nextId: 1,
+      gems: [],                   // gemme d'esperienza a terra {x,y,v,pull,vx,vy}
       spawnTimer: C.spawn.safeTime,
+      wave: 0,                    // ondata in corso (parte da 1 al primo spawn)
+      level: 1, xp: 0, xpNext: xpForLevel(1), pendingLevels: 0,
+      upg: {},                    // livello di ogni potenziamento preso {id: n}
+      choices: null,              // 3 id di potenziamenti durante il level up
       kills: 0, damageDealt: 0,
       events: [],                 // effetti per il renderer, svuotati da lui
     };
+    heroStats(s);
+    return s;
   }
 
   // ---------- passo ----------
   function step(s, cmd, dt) {
     if (s.mode === 'dead') { s.deadTime += dt; updateEnemiesIdle(s, dt); return; }
+    if (s.mode === 'levelup') return;          // tempo fermo finché non si sceglie
     s.time += dt;
     updateHero(s, cmd, dt);
-    updateSpawns(s, dt);
+    updateWaves(s, dt);
     updateEnemies(s, dt);
+    updateGems(s, dt);
+    if (s.hero.hp > 0 && s.pendingLevels > 0) openLevelUp(s);
     if (s.hero.hp <= 0) {
       s.hero.hp = 0; s.hero.alive = false;
       s.mode = 'dead'; s.deadTime = 0;
@@ -207,7 +250,8 @@
       if (Math.abs(mx) > 0.1) h.facing = mx > 0 ? 1 : -1;
       h.walkTime += dt * (0.6 + Math.min(1, len));
     }
-    h.vx = mx * H.speed; h.vy = my * H.speed;
+    h.vx = mx * h.st.speed; h.vy = my * h.st.speed;
+    if (h.st.regen > 0) h.hp = Math.min(h.maxHp, h.hp + h.st.regen * dt);
     h.x += (h.vx + h.kx) * dt; h.y += (h.vy + h.ky) * dt;
     const damp = Math.exp(-10 * dt);
     h.kx *= damp; h.ky *= damp;
@@ -219,7 +263,7 @@
     h.attacking = Math.max(0, h.attacking - dt);
 
     if (cmd.attack && h.attackCd <= 0) {
-      h.attackCd = H.attack.cooldown;
+      h.attackCd = h.st.cooldown;
       h.attacking = 0.22;
       h.punchCount++;
       punch(s);
@@ -228,45 +272,112 @@
 
   function punch(s) {
     const h = s.hero, A = C.hero.attack;
+    const dmg = Math.round(h.st.damage), range = h.st.range;
     const cosArc = Math.cos(A.halfArc);
     const px = h.x + h.aimX * 26, py = h.y + h.aimY * 26;
-    s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount });
+    s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount, reach: range / A.range });
     for (const e of s.enemies) {
       const dx = e.x - h.x, dy = e.y - h.y;
       const d = Math.hypot(dx, dy);
-      if (d - e.r > A.range) continue;
+      if (d - e.r > range) continue;
       // dentro il cono, oppure praticamente addosso all'eroe
       if (d > h.r + e.r && (dx * h.aimX + dy * h.aimY) / d < cosArc) continue;
-      e.hp -= A.damage;
-      s.damageDealt += A.damage;
+      e.hp -= dmg;
+      s.damageDealt += dmg;
       e.flash = 0.1;
       const nx = d > 0 ? dx / d : h.aimX, ny = d > 0 ? dy / d : h.aimY;
       e.kx += nx * A.knockback; e.ky += ny * A.knockback;
-      s.events.push({ type: 'hit', x: e.x, y: e.y - 18, amount: A.damage });
+      s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg });
     }
   }
 
-  function updateSpawns(s, dt) {
-    const S = C.spawn;
+  // ---------- ondate ----------
+  function waveParams(n) {
+    const W = C.waves;
+    let mix = W.mix[0];
+    for (const m of W.mix) if (m.from <= n) mix = m;
+    return {
+      interval: Math.max(W.minInterval, W.startInterval * Math.pow(W.intervalDecay, n - 1)),
+      batch: 1 + Math.floor((n - 1) / W.batchEvery),
+      max: Math.min(W.maxCap, W.startMax + W.maxPerWave * (n - 1)),
+      hpMult: 1 + W.hpGrowth * (n - 1),
+      mix,
+    };
+  }
+
+  function pickType(s, mix) {
+    let total = 0;
+    for (const k in mix) if (k !== 'from') total += mix[k];
+    let r = s.rng() * total;
+    for (const k in mix) {
+      if (k === 'from') continue;
+      r -= mix[k];
+      if (r < 0) return k;
+    }
+    return 'vampire';
+  }
+
+  function updateWaves(s, dt) {
+    const W = C.waves;
+    if (s.time < C.spawn.safeTime) return;
+    const n = 1 + Math.floor((s.time - C.spawn.safeTime) / W.length);
+    if (n !== s.wave) startWave(s, n);
     s.spawnTimer -= dt;
     if (s.spawnTimer > 0) return;
-    const t = Math.min(1, s.time / S.rampTime);
-    s.spawnTimer = S.startInterval + (S.minInterval - S.startInterval) * t;
-    const max = Math.round(S.startMax + (S.maxCap - S.startMax) * t);
-    if (s.enemies.length >= max) return;
-    const h = s.hero;
+    const p = waveParams(n);
+    s.spawnTimer = p.interval;
+    for (let i = 0; i < p.batch && s.enemies.length < p.max; i++) {
+      spawnAround(s, pickType(s, p.mix), p.hpMult);
+    }
+  }
+
+  function startWave(s, n) {
+    const W = C.waves;
+    s.wave = n;
+    const p = waveParams(n);
+    let special = null;
+    const room = Math.max(0, W.maxCap + 40 - s.enemies.length);   // gli eventi possono sforare un po' il tetto
+    if (n >= W.ringFrom && (n - W.ringFrom) % W.ringEvery === 0) {
+      // accerchiamento: un anello di zombie attorno all'eroe
+      const count = Math.min(room, Math.round(W.ringBase + W.ringPerWave * (n - W.ringFrom)));
+      const a0 = s.rng() * Math.PI * 2;
+      for (let i = 0; i < count; i++) {
+        const a = a0 + (i / count) * Math.PI * 2;
+        spawnAt(s, 'zombie', s.hero.x + Math.cos(a) * W.ringDist, s.hero.y + Math.sin(a) * W.ringDist, p.hpMult);
+      }
+      special = 'ring';
+    } else if (n >= W.swarmFrom && (n - W.swarmFrom) % W.swarmEvery === 0) {
+      // sciame: pipistrelli tutti dallo stesso lato
+      const count = Math.min(room, Math.round(W.swarmBase + W.swarmPerWave * (n - W.swarmFrom)));
+      const a = s.rng() * Math.PI * 2;
+      const d = C.spawn.distMin;
+      for (let i = 0; i < count; i++) {
+        const spread = (s.rng() - 0.5) * 0.9, dd = d + s.rng() * 90;
+        spawnAt(s, 'bat', s.hero.x + Math.cos(a + spread) * dd, s.hero.y + Math.sin(a + spread) * dd, p.hpMult);
+      }
+      special = 'swarm';
+    }
+    s.events.push({ type: 'wave', n, special });
+  }
+
+  function spawnAt(s, type, x, y, hpMult) {
+    const e = makeEnemy(type, x, y, s.nextId, hpMult);
+    if (e.x < e.r || e.y < e.r || e.x > C.world.w - e.r || e.y > C.world.h - e.r) return false;
+    const bx = e.x, by = e.y;
+    pushOutOfObstacles(e, s.zone);
+    if (Math.abs(e.x - bx) + Math.abs(e.y - by) > 0.01) return false; // nato dentro un ostacolo
+    s.nextId++;
+    s.enemies.push(e);
+    s.events.push({ type: 'spawn', x: e.x, y: e.y });
+    return true;
+  }
+
+  function spawnAround(s, type, hpMult) {
+    const S = C.spawn, h = s.hero;
     for (let tries = 0; tries < 8; tries++) {
       const a = s.rng() * Math.PI * 2;
       const d = S.distMin + s.rng() * (S.distMax - S.distMin);
-      const e = makeEnemy('vampire', h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, s.nextId);
-      if (e.x < e.r || e.y < e.r || e.x > C.world.w - e.r || e.y > C.world.h - e.r) continue;
-      const before = e.x + e.y;
-      pushOutOfObstacles(e, s.zone);
-      if (Math.abs(e.x + e.y - before) > 0.01) continue; // nato dentro un ostacolo
-      s.nextId++;
-      s.enemies.push(e);
-      s.events.push({ type: 'spawn', x: e.x, y: e.y });
-      return;
+      if (spawnAt(s, type, h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, hpMult)) return;
     }
   }
 
@@ -290,36 +401,149 @@
       e.contactCd = Math.max(0, e.contactCd - dt);
 
       if (dist < e.r + h.r + 2 && e.contactCd <= 0 && h.invuln <= 0) {
-        h.hp -= d.contactDamage;
+        const dmg = Math.max(1, Math.round(d.contactDamage * (1 - h.st.armor)));
+        h.hp -= dmg;
         h.invuln = C.hero.invuln;
         h.hurtTime = 0.25;
         e.contactCd = d.contactCooldown;
         h.kx += (dx / dist) * C.hero.knockback;
         h.ky += (dy / dist) * C.hero.knockback;
-        s.events.push({ type: 'heroHurt', x: h.x, y: h.y - 24, amount: d.contactDamage });
+        s.events.push({ type: 'heroHurt', x: h.x, y: h.y - 24, amount: dmg });
       }
     }
-    // separazione tra nemici: O(n²), basta finché i nemici sono pochi (tetto 45)
-    for (let i = 0; i < list.length; i++) {
-      const a = list[i];
-      for (let j = i + 1; j < list.length; j++) {
-        const b = list[j];
-        const dx = b.x - a.x, dy = b.y - a.y, min = a.r + b.r;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= min * min || d2 === 0) continue;
-        const d = Math.sqrt(d2), push = (min - d) / d * 0.5;
-        a.x -= dx * push; a.y -= dy * push; b.x += dx * push; b.y += dy * push;
-      }
-    }
+    separate(list);
     for (const e of list) pushOutOfObstacles(e, s.zone);
     // morti
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].hp > 0) continue;
       const e = list[i];
       s.kills++;
-      s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing });
+      dropGem(s, e.x, e.y, C.enemies[e.type].xp);
+      s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type });
       list.splice(i, 1);
     }
+  }
+
+  // Separazione tra nemici con una griglia spaziale: ogni nemico controlla
+  // solo le celle vicine, così regge anche 200 nemici a schermo.
+  const CELL = 32;
+  const grid = new Map();
+  function separate(list) {
+    grid.clear();
+    for (const e of list) {
+      const k = ((e.x / CELL) | 0) * 4096 + ((e.y / CELL) | 0);
+      const b = grid.get(k);
+      if (b) b.push(e); else grid.set(k, [e]);
+    }
+    for (const a of list) {
+      const cx = (a.x / CELL) | 0, cy = (a.y / CELL) | 0;
+      for (let gx = cx - 1; gx <= cx + 1; gx++) {
+        for (let gy = cy - 1; gy <= cy + 1; gy++) {
+          const b = grid.get(gx * 4096 + gy);
+          if (!b) continue;
+          for (const o of b) {
+            if (o.id <= a.id) continue;       // ogni coppia una volta sola
+            const dx = o.x - a.x, dy = o.y - a.y, min = a.r + o.r;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= min * min || d2 === 0) continue;
+            const d = Math.sqrt(d2), push = (min - d) / d * 0.5;
+            a.x -= dx * push; a.y -= dy * push; o.x += dx * push; o.y += dy * push;
+          }
+        }
+      }
+    }
+  }
+
+  // ---------- esperienza ----------
+  function dropGem(s, x, y, v) {
+    if (s.gems.length >= C.xp.maxGems) {
+      // troppe gemme a terra: la più vecchia assorbe la nuova
+      const g = s.gems[(s.rng() * s.gems.length) | 0];
+      g.v += v;
+      return;
+    }
+    s.gems.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
+  }
+
+  function updateGems(s, dt) {
+    const h = s.hero, mag = h.st.magnet;
+    for (let i = s.gems.length - 1; i >= 0; i--) {
+      const g = s.gems[i];
+      g.age += dt;
+      const dx = h.x - g.x, dy = h.y - 10 - g.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (!g.pull && d < mag) g.pull = true;
+      if (!g.pull) continue;
+      // attirata verso l'eroe sempre più veloce
+      const sp = Math.max(Math.hypot(g.vx, g.vy), 60) + 900 * dt;
+      g.vx = dx / d * sp; g.vy = dy / d * sp;
+      g.x += g.vx * dt; g.y += g.vy * dt;
+      if (d < h.r + 8) {
+        s.gems.splice(i, 1);
+        gainXp(s, g.v);
+        s.events.push({ type: 'xp', x: g.x, y: g.y, v: g.v });
+      }
+    }
+  }
+
+  function gainXp(s, v) {
+    s.xp += v;
+    while (s.xp >= s.xpNext) {
+      s.xp -= s.xpNext;
+      s.level++;
+      s.pendingLevels++;
+      s.xpNext = xpForLevel(s.level);
+    }
+  }
+
+  // ---------- level up ----------
+  function rollChoices(s) {
+    const pool = C.upgrades.filter((u) => (s.upg[u.id] || 0) < u.max).map((u) => u.id);
+    const out = [];
+    while (out.length < 3 && pool.length) out.push(pool.splice((s.rng() * pool.length) | 0, 1)[0]);
+    if (out.length < 3) out.push(C.fallbackUpgrade.id);
+    return out;
+  }
+
+  function openLevelUp(s) {
+    s.mode = 'levelup';
+    s.choices = rollChoices(s);
+    s.events.push({ type: 'levelUp', level: s.level - s.pendingLevels + 1, x: s.hero.x, y: s.hero.y });
+  }
+
+  // Descrizione di una scelta per l'interfaccia: nome, icona, testo, livello.
+  function describeChoice(s, id) {
+    const u = upgradeDef(id);
+    const cur = s.upg[id] || 0;
+    const v = Math.round(u.per * (cur + 1) * 100) / 100;
+    return { id, icon: u.icon, name: u.name, desc: u.desc(v), level: cur + 1, max: u.max, isNew: cur === 0 };
+  }
+
+  function choose(s, index) {
+    if (s.mode !== 'levelup' || !s.choices || !s.choices[index]) return false;
+    const id = s.choices[index];
+    const h = s.hero;
+    if (id === C.fallbackUpgrade.id) {
+      h.hp = Math.min(h.maxHp, h.hp + h.maxHp * C.fallbackUpgrade.per);
+    } else {
+      s.upg[id] = (s.upg[id] || 0) + 1;
+      const before = h.maxHp;
+      heroStats(s);
+      if (h.maxHp > before) h.hp += h.maxHp - before;    // la salute nuova arriva piena
+    }
+    s.pendingLevels--;
+    s.choices = null;
+    s.events.push({ type: 'upgrade', id, x: h.x, y: h.y });
+    if (s.pendingLevels > 0) { openLevelUp(s); return true; }
+    s.mode = 'playing';
+    // onda di respiro: respinge i nemici troppo vicini per ripartire tranquilli
+    const R = C.xp.levelUpPush;
+    for (const e of s.enemies) {
+      const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy) || 1;
+      if (d < R) { e.kx += dx / d * 420; e.ky += dy / d * 420; }
+    }
+    s.events.push({ type: 'push', x: h.x, y: h.y, r: R });
+    return true;
   }
 
   // dopo la morte dell'eroe i vampiri si raccolgono attorno a lui
@@ -334,5 +558,5 @@
     return s.mode === 'dead' && s.deadTime >= C.restartDelay;
   }
 
-  RG.sim = { newGame, step, canRestart, generateZone, mulberry32 };
+  RG.sim = { newGame, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32 };
 })(window.RG);

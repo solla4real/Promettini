@@ -1,9 +1,17 @@
-# Alba Cremisi — prototipo (passo 1)
+# Alba Cremisi — prototipo (passi 1 e 2)
 
 Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
 - **Computer**: WASD o frecce per muoversi, J, Z o clic tenuto per la raffica di pugni, Invio per iniziare e ricominciare.
 - **Telefono**: pollice sinistro per muoversi (joystick che compare dove tocchi), tieni premuto a destra per i pugni.
+- **Level up**: 1, 2, 3 oppure frecce e Invio oppure clic; da telefono tocca una carta.
+
+## Passo 2: progressione nella partita
+
+- I nemici sconfitti lasciano **gemme d'esperienza** (azzurre, dorate e rosse in base al valore) che vengono attirate quando ti avvicini. Barra dell'esperienza in alto.
+- A ogni **livello** il tempo si ferma e scegli 1 potenziamento tra 3 a caso: salute, danno, velocità dei pugni, portata, velocità di movimento, raggio di raccolta, rigenerazione, riduzione dei danni. Ognuno ha un livello massimo; se sono tutti al massimo esce una cura. Valgono solo per la partita in corso. Alla ripresa un'onda dorata respinge i nemici vicini.
+- **Ondate**: una nuova ogni 30 secondi, con più nemici, spawn più fitti e nemici più resistenti. Dall'ondata 2 arrivano i **pipistrelli** (fragili e veloci, anche a sciami), dalla 3 gli **zombie** (lenti e resistenti), dalla 5 gli accerchiamenti di zombie. Tetto di 220 nemici vivi.
+- Tutti i numeri (curva dell'esperienza, potenziamenti, ondate, nemici) sono in `js/config.js`.
 
 ## Moduli (script classici, namespace globale `RG`)
 
@@ -20,4 +28,4 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - Script classici invece di ES modules: con gli ES modules il gioco non parte aprendo il file dal disco.
 - L'attacco va verso l'ultima direzione di movimento (8 direzioni), lo sprite si specchia solo a destra o a sinistra.
 - I nemici inseguono in linea retta e scivolano lungo gli ostacoli, senza pathfinding.
-- Separazione tra nemici O(n²) con tetto di 45 nemici: per le ondate del passo 2 servirà una griglia spaziale.
+- La separazione tra nemici usa una griglia spaziale (passo 2), così regge 200 nemici a 60 fps.
