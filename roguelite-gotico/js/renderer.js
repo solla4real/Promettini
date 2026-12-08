@@ -150,6 +150,7 @@
           case 'wave':
             if (ev.n > 1) {
               const sub = ev.special === 'swarm' ? 'Uno sciame di pipistrelli!'
+                : ev.special === 'pack' ? 'Arriva il branco di mastini!'
                 : ev.special === 'ring' ? 'Sei accerchiato!' : 'La notte si fa più fitta';
               banner = { text: `ONDATA ${ev.n}`, sub, t: 0, life: 2.4, color: '#ff4d66' };
             }
@@ -160,6 +161,63 @@
             break;
           case 'upgrade':
             texts.push({ x: ev.x, y: ev.y - 52, text: 'ドン!', color: COL.gold, t: 0, life: 0.9 });
+            break;
+          case 'banish':
+            for (let i = 0; i < 10; i++) particles.push(mist(ev.x, ev.y - 14));
+            for (let i = 0; i < 6; i++) particles.push(ash(ev.x, ev.y - 20));
+            break;
+          case 'blocked':
+            texts.push({ x: ev.x, y: ev.y, text: '—', color: '#cdb8f0', t: 0, life: 0.3 });
+            break;
+          case 'windup':
+            particles.push({ kind: 'glint', x: ev.x, y: ev.y, t: 0, life: 0.3 });
+            break;
+          case 'shotGone':
+            for (let i = 0; i < (ev.hit ? 8 : 4); i++) particles.push(spark(ev.x, ev.y, ev.kind === 'knife' ? '#d8d4e4' : COL.blood));
+            break;
+          case 'bossIntro':
+            banner = { text: ev.name.toUpperCase(), sub: ev.title, t: 0, life: 3.2, color: '#ff4d66', boss: true };
+            for (let i = 0; i < 40; i++) particles.push(mist(ev.x, ev.y - 20 - Math.random() * 40));
+            for (let i = 0; i < 24; i++) particles.push(bat(ev.x, ev.y - 40));
+            shake = Math.max(shake, 8);
+            break;
+          case 'bossWindup':
+            if (ev.attack === 'summon') for (let i = 0; i < 12; i++) particles.push(mist(ev.x, ev.y - 30));
+            break;
+          case 'bossDash':
+            for (let i = 0; i < 10; i++) particles.push(mist(ev.x, ev.y - 20));
+            shake = Math.max(shake, 3);
+            break;
+          case 'bossCrash':
+            for (let i = 0; i < 14; i++) particles.push(dust(ev.x + (Math.random() - 0.5) * 30, ev.y));
+            shake = Math.max(shake, 7);
+            break;
+          case 'bossCast':
+            if (ev.attack === 'summon') for (let i = 0; i < 16; i++) particles.push(bat(ev.x, ev.y));
+            else for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y, COL.blood));
+            shake = Math.max(shake, ev.attack === 'nova' ? 6 : 2);
+            break;
+          case 'bossRage':
+            banner = { text: 'IL BARONE SI INFURIA!', sub: 'Gli attacchi si fanno più rapidi', t: 0, life: 2.4, color: '#ff4d66' };
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y - 30, r: 240, t: 0, life: 0.6, red: true });
+            for (let i = 0; i < 30; i++) particles.push(spark(ev.x, ev.y - 50, COL.blood));
+            shake = Math.max(shake, 12);
+            break;
+          case 'bossDying':
+            shake = Math.max(shake, 10);
+            break;
+          case 'bossDefeated':
+            banner = { text: 'VITTORIA!', sub: `${ev.name} è tornato polvere`, t: 0, life: 3.4, color: COL.gold };
+            for (let i = 0; i < 60; i++) particles.push(ash(ev.x + (Math.random() - 0.5) * 40, ev.y - Math.random() * 90));
+            for (let i = 0; i < 30; i++) particles.push(spark(ev.x, ev.y - 40, COL.gold));
+            texts.push({ x: ev.x, y: ev.y - 100, text: 'ドドド', color: COL.gold, t: 0, life: 1.6 });
+            shake = Math.max(shake, 16);
+            break;
+          case 'exitOpen':
+            for (let i = 0; i < 20; i++) particles.push(spark(ev.x, ev.y - 20, COL.gold));
+            break;
+          case 'zone':
+            banner = { text: ev.name.toUpperCase(), sub: `Zona ${ev.index + 1}`, t: 0, life: 3, color: COL.gold };
             break;
           case 'push':
             particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r, t: 0, life: 0.45 });
@@ -181,6 +239,10 @@
     }
     function gemColor(v) {
       return v >= 10 ? COL.xpHigh : v >= 3 ? COL.xpMid : COL.xpLow;
+    }
+    function bat(x, y) {
+      const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 140;
+      return { kind: 'bat', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 30, t: 0, life: 0.6 + Math.random() * 0.5 };
     }
     function dust(x, y) {
       return { kind: 'dust', x, y: y - 1, vx: (Math.random() - 0.5) * 30, vy: -8 - Math.random() * 12, t: 0, life: 0.35 + Math.random() * 0.2 };
@@ -232,10 +294,12 @@
       ctx.globalCompositeOperation = 'lighter';
       for (const l of state.zone.lamps) {
         if (!inView(l.x, l.y)) continue;
-        const gr = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, 110);
-        gr.addColorStop(0, 'rgba(242,193,78,0.22)'); gr.addColorStop(1, 'rgba(242,193,78,0)');
-        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(l.x, l.y, 110, 0, 7); ctx.fill();
+        const R = l.r || 110, flick = l.warm ? 0.9 + 0.1 * Math.sin(clock * 9 + l.x) : 1;
+        const gr = ctx.createRadialGradient(l.x, l.y, 4, l.x, l.y, R);
+        gr.addColorStop(0, `rgba(242,${l.warm ? 150 : 193},78,${0.22 * flick})`); gr.addColorStop(1, 'rgba(242,193,78,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(l.x, l.y, R, 0, 7); ctx.fill();
       }
+      drawGroundFx(state);
       ctx.globalCompositeOperation = 'source-over';
 
       // gemme d'esperienza a terra
@@ -247,21 +311,32 @@
       for (const o of state.zone.obstacles) {
         const footY = o.shape === 'rect' ? o.y + o.h : o.y;
         const cx = o.shape === 'rect' ? o.x + o.w / 2 : o.x;
+        if (o.kind === 'wallV') {
+          // i muri verticali si disegnano a pezzi, ognuno nel suo ordine di profondità
+          if (o.x > vx1 || o.x + o.w < vx0 || o.y > vy1 || o.y + o.h < vy0) continue;
+          const CH = 36;
+          for (let y0 = Math.max(o.y, vy0 - CH); y0 < Math.min(o.y + o.h, vy1); y0 += CH)
+            list.push({ y: Math.min(o.y + o.h, y0 + CH), o, part: [y0, Math.min(o.y + o.h, y0 + CH)] });
+          continue;
+        }
         if (inView(cx, footY) || (o.shape === 'rect' && o.x < vx1 && o.x + o.w > vx0 && o.y < vy1 && o.y + o.h > vy0))
           list.push({ y: footY, o });
       }
       for (const e of state.enemies) if (inView(e.x, e.y)) list.push({ y: e.y, e });
       for (const p of particles) if (p.kind === 'corpse') list.push({ y: p.y, corpse: p });
+      if (state.boss) list.push({ y: state.boss.y, boss: state.boss });
       list.push({ y: h.y, hero: true });
       list.sort((a, b) => a.y - b.y);
       drawGhosts();
       for (const it of list) {
-        if (it.o) drawObstacle(it.o);
+        if (it.o) drawObstacle(it.o, it.part);
         else if (it.e) drawEnemy(it.e);
         else if (it.corpse) drawCorpse(it.corpse);
+        else if (it.boss) drawBoss(it.boss);
         else drawHero(h, state);
       }
 
+      drawShots(state);
       drawParticles(dt);
 
       // notte: buio attorno all'eroe e alone dei lampioni (anche questi a pixel)
@@ -274,7 +349,7 @@
       ctx.globalCompositeOperation = 'lighter';
       for (const l of state.zone.lamps) {
         if (!inView(l.x, l.y)) continue;
-        const lx = l.x * W2B + ox, ly = (l.y - 46) * W2B + oy, lr = 46 * W2B;
+        const lx = l.x * W2B + ox, ly = (l.y - (l.h == null ? 46 : l.h)) * W2B + oy, lr = (l.warm ? 70 : 46) * W2B;
         const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
         gr.addColorStop(0, 'rgba(255,214,120,0.45)'); gr.addColorStop(1, 'rgba(255,214,120,0)');
         ctx.fillStyle = gr; ctx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
@@ -287,7 +362,7 @@
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(low, 0, 0, low.width * px, low.height * px);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawFog();
+      if (!state.zone.indoor) drawFog();
 
       // numeri dei danni (sopra il buio, a piena risoluzione)
       const [tx, ty] = toCss(0, 0);
@@ -301,8 +376,14 @@
       if (ui.screen === 'title') { drawTitle(ui, focus); return; }
       if (ui.screen === 'shop') { drawShop(ui, focus, dt); return; }
       drawHud(state);
+      drawBossBar(state);
+      drawPointers(state, toCss);
       if (view.usingTouch || ('ontouchstart' in window)) drawTouch(view, state);
       drawBanner(dt);
+      if (state.mode === 'transition') {
+        const T = RG.CONFIG.transition, k = state.transT / T;
+        veil(0, `rgba(8,4,14,${Math.min(1, 1 - Math.abs(k - 0.5) * 2) * 1.0})`);
+      }
       if (state.mode === 'dead') drawDeath(state, ui);
       else if (state.mode === 'levelup') drawLevelUp(state, ui.selected || 0, dt);
     }
@@ -390,8 +471,11 @@
 
     function drawEnemy(e) {
       const S = sprites[e.type] || sprites.vampire;
-      const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 8 : 14;   // fotogrammi al secondo
-      const fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
+      const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 8 : e.type === 'hound' ? 16 : 12;   // fotogrammi al secondo
+      let fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
+      if (e.type === 'butler' && e.windup > 0) fr = S.throw[0];
+      else if (e.type === 'butler' && e.throwCd > C_ENEMY('butler').ranged.every * 0.8) fr = S.throw[1];
+      if (e.banish > 0) ctx.globalAlpha = Math.max(0, Math.min(1, e.banish * 2));
       const img = e.flash > 0 ? fr.flash : fr.img;
       ctx.save();
       ctx.translate(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2);
@@ -402,6 +486,141 @@
       ctx.restore();
       if (e.type === 'bat') drawSprite(img, e.x, e.y, e.facing, 22 + Math.round(Math.sin(e.walkTime * 7) * 2) * 2);
       else drawSprite(img, e.x, e.y, e.facing, 0, sprites.root.x, sprites.root.y);
+      ctx.globalAlpha = 1;
+    }
+    const C_ENEMY = (t) => RG.CONFIG.enemies[t];
+
+    // ---------- boss ----------
+    // Il fotogramma del boss si sceglie da stato e tempo. Per usare fotogrammi
+    // disegnati a mano basterà sostituire bossFrame (stessi nomi delle pose).
+    function bossFrame(b) {
+      const S = sprites.baron;
+      switch (b.state) {
+        case 'intro': return b.t > b.def.intro * 0.4 ? S.open[Math.floor(clock * 6) % 2] : S.idle[Math.floor(clock * 5) % 4];
+        case 'rage': return S.open[Math.floor(clock * 8) % 2];
+        case 'windup':
+          if (b.attack === 'dash') return S.crouch;
+          if (b.attack === 'summon' || b.attack === 'nova') return S.open[Math.floor(clock * 6) % 2];
+          return S.cast;
+        case 'dash': return S.dash[Math.floor(clock * 12) % 2];
+        case 'recover': return b.attack === 'fan' ? S.throwF : b.attack === 'dash' ? S.crouch : S.idle[0];
+        case 'dying': return S.kneel;
+        default: return Math.hypot(b.kx, b.ky) > 30 || b.state === 'chase' ? S.walk[Math.floor(b.walkTime * 11) % 8] : S.idle[Math.floor(clock * 5) % 4];
+      }
+    }
+
+    function drawBoss(b) {
+      const R = sprites.baronRoot;
+      ctx.save();
+      ctx.translate(Math.round(b.x / 2) * 2, Math.round(b.y / 2) * 2);
+      drawShadow(26, 8);
+      ctx.restore();
+      const fr = bossFrame(b);
+      let img = b.flash > 0 ? fr.flash : fr.img;
+      if (b.state === 'windup' && Math.floor(clock * 14) % 2 === 0 && b.t < 0.3) img = fr.flash;   // lampeggia appena prima del colpo
+      if (b.state === 'intro') {
+        // sale dalla nebbia
+        const k = 1 - Math.max(0, b.t - b.def.intro * 0.4) / (b.def.intro * 0.6);
+        ctx.globalAlpha = Math.max(0, Math.min(1, k));
+      }
+      if (b.state === 'dying') {
+        const k = 1 - b.t / 2.4, sink = Math.round(k * k * 50 / RG.SPRITE_SCALE) * RG.SPRITE_SCALE;
+        ctx.save();
+        ctx.beginPath(); ctx.rect(b.x - 90, b.y - 160, 180, 161); ctx.clip();
+        ctx.globalAlpha = 1 - k * 0.6;
+        drawSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, 0, R.x, R.y);
+        ctx.restore();
+        if (Math.random() < 0.7) particles.push(ash(b.x + (Math.random() - 0.5) * 40, b.y - 70 + sink + Math.random() * 60));
+        ctx.globalAlpha = 1;
+        return;
+      }
+      if (b.state === 'dash') {
+        // scia di ombre dietro lo scatto
+        ctx.globalAlpha = 0.25;
+        drawSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, 0, R.x, R.y);
+        ctx.globalAlpha = 0.12;
+        drawSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, 0, R.x, R.y);
+        ctx.globalAlpha = 1;
+      }
+      drawSprite(img, b.x, b.y, b.facing, 0, R.x, R.y);
+      ctx.globalAlpha = 1;
+      if (b.phase === 2 && b.state !== 'dying' && Math.random() < 0.3) particles.push(ash(b.x + (Math.random() - 0.5) * 30, b.y - 30 - Math.random() * 60));
+    }
+
+    // Preavvisi a terra (prima degli sprite): linea dello scatto, cerchio della
+    // corona di sangue, raggi del ventaglio. E il passaggio verso la zona successiva.
+    function drawGroundFx(state) {
+      const b = state.boss;
+      if (b && b.state === 'windup') {
+        const k = 1 - b.t / b.tMax, pulse = 0.5 + 0.5 * Math.sin(clock * 30);
+        ctx.save();
+        if (b.attack === 'dash') {
+          const len = b.dashLen, ang = Math.atan2(b.aimY, b.aimX);
+          ctx.translate(b.x, b.y); ctx.rotate(ang);
+          const wdt = b.r * 2 + 8;
+          ctx.fillStyle = `rgba(200,20,50,${0.12 + 0.18 * k})`;
+          ctx.fillRect(0, -wdt / 2, len * Math.min(1, k * 1.6), wdt);
+          ctx.fillStyle = `rgba(255,70,100,${0.5 + 0.4 * pulse * k})`;
+          for (let x = 10; x < len * Math.min(1, k * 1.6); x += 18) { ctx.fillRect(x, -wdt / 2, 9, 1.5); ctx.fillRect(x, wdt / 2 - 1.5, 9, 1.5); }
+          // freccia in fondo
+          ctx.beginPath(); ctx.moveTo(len, 0); ctx.lineTo(len - 16, -12); ctx.lineTo(len - 16, 12); ctx.closePath(); ctx.fill();
+        } else if (b.attack === 'nova') {
+          ctx.strokeStyle = `rgba(255,60,90,${0.4 + 0.5 * pulse})`; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, 40 + 200 * k, (40 + 200 * k) * 0.75, 0, 0, 7); ctx.stroke();
+          ctx.fillStyle = `rgba(200,20,50,${0.1 + 0.15 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, 40 + 200 * k, (40 + 200 * k) * 0.75, 0, 0, 7); ctx.fill();
+        } else if (b.attack === 'fan') {
+          const F = b.def.fan, n = b.phase === 2 ? F.countPhase2 : F.count, a0 = Math.atan2(b.aimY, b.aimX);
+          ctx.strokeStyle = `rgba(255,60,90,${0.25 + 0.35 * k})`; ctx.lineWidth = 2; ctx.setLineDash([8, 8]);
+          for (let i = 0; i < n; i++) {
+            const a = a0 + (i / (n - 1) - 0.5) * F.spread;
+            ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(a) * 150 * (0.5 + k), b.y + Math.sin(a) * 150 * (0.5 + k)); ctx.stroke();
+          }
+          ctx.setLineDash([]);
+        } else if (b.attack === 'summon') {
+          ctx.fillStyle = `rgba(120,60,180,${0.15 + 0.2 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, 70, 50, 0, 0, 7); ctx.fill();
+        }
+        ctx.restore();
+      }
+      const x = state.exit;
+      if (x) {
+        // il passaggio: un cerchio di luce dell'alba che pulsa
+        const k = Math.min(1, x.t / 1), R = RG.CONFIG.exitRadius;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const gr = ctx.createRadialGradient(x.x, x.y, 4, x.x, x.y, R * 2.2);
+        gr.addColorStop(0, `rgba(255,220,140,${0.55 * k})`); gr.addColorStop(1, 'rgba(255,180,80,0)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(x.x, x.y, R * 2.2, R * 1.6, 0, 0, 7); ctx.fill();
+        ctx.strokeStyle = `rgba(255,230,160,${(0.6 + 0.3 * Math.sin(clock * 5)) * k})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(x.x, x.y, R * k, R * 0.7 * k, 0, 0, 7); ctx.stroke();
+        ctx.restore();
+        if (Math.random() < 0.5) particles.push({ kind: 'spark', x: x.x + (Math.random() - 0.5) * R * 1.6, y: x.y + (Math.random() - 0.5) * R, vx: 0, vy: -60 - Math.random() * 60, color: COL.gold, t: 0, life: 0.8 });
+      }
+    }
+
+    // Proiettili: dardi di sangue (boss) e coltelli (maggiordomi), a pixel.
+    function drawShots(state) {
+      for (const p of state.shots) {
+        const x = snap(p.x), y = snap(p.y);
+        if (p.kind === 'knife') {
+          const a = Math.atan2(p.vy, p.vx), c = Math.cos(a), sn = Math.sin(a);
+          ctx.fillStyle = '#120a16';
+          for (let i = -6; i <= 6; i += 1.5) ctx.fillRect(snap(x + c * i) - 1.5, snap(y + sn * i) - 1.5, 3, 3);
+          for (let i = -5; i <= 6; i += 1.5) { ctx.fillStyle = i > 0 ? '#e8e8f4' : '#5a3a2a'; ctx.fillRect(snap(x + c * i) - 0.75, snap(y + sn * i) - 0.75, 1.5, 1.5); }
+          // ombra a terra: aiuta a capire dove passa
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x - 3, y + 24, 6, 2);
+        } else {
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x - 4, y + 24, 8, 3);
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(255,40,70,0.35)'; ctx.fillRect(snap(x - p.vx * 0.04) - 4.5, snap(y - p.vy * 0.04) - 4.5, 9, 9);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#120a16'; ctx.fillRect(x - 6, y - 4.5, 12, 9); ctx.fillRect(x - 4.5, y - 6, 9, 12);
+          ctx.fillStyle = '#b3122e'; ctx.fillRect(x - 4.5, y - 3, 9, 6); ctx.fillRect(x - 3, y - 4.5, 6, 9);
+          ctx.fillStyle = '#ff4a66'; ctx.fillRect(x - 3, y - 3, 4.5, 4.5);
+          ctx.fillStyle = '#ffd0d8'; ctx.fillRect(x - 1.5, y - 1.5, 1.5, 1.5);
+        }
+      }
     }
 
     function drawGem(g) {
@@ -454,15 +673,24 @@
 
     // ---------- scenario ----------
     // Case, alberi, rovine, recinti e lampioni: sprite pixel da js/tiles.js.
-    function drawObstacle(o) {
+    const NO_SHADOW = { wallH: 1, wallV: 1, pillar: 1 };
+    function drawObstacle(o, part) {
       const spr = RG.obstacleSprite(o);
       if (!spr) return;
       const k = RG.SPRITE_SCALE;
-      // ombra a terra
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      if (o.shape === 'rect') ctx.fillRect(o.x + 4, o.y + o.h - 3, o.w, 7);
-      else { ctx.beginPath(); ctx.ellipse(o.x + 3, o.y, (o.r || 5) * 1.4, (o.r || 5) * 0.5, 0, 0, 7); ctx.fill(); }
       const x = Math.round(spr.x / k) * k, y = Math.round(spr.y / k) * k;
+      if (part) {
+        // un pezzo di muro verticale: righe dell'immagine da part[0] a part[1] (mondo)
+        const sy = Math.max(0, Math.round((part[0] - y) / k)), ey = Math.min(spr.img.height, Math.round((part[1] - y) / k));
+        if (ey > sy) ctx.drawImage(spr.img, 0, sy, spr.img.width, ey - sy, x, y + sy * k, spr.img.width * k, (ey - sy) * k);
+        return;
+      }
+      // ombra a terra
+      if (!NO_SHADOW[o.kind]) {
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        if (o.shape === 'rect') ctx.fillRect(o.x + 4, o.y + o.h - 3, o.w, 7);
+        else { ctx.beginPath(); ctx.ellipse(o.x + 3, o.y, (o.r || 5) * 1.4, (o.r || 5) * 0.5, 0, 0, 7); ctx.fill(); }
+      }
       ctx.drawImage(spr.img, x, y, spr.img.width * k, spr.img.height * k);
     }
 
@@ -564,10 +792,26 @@
             ctx.globalCompositeOperation = 'source-over';
             break;
           }
+          case 'glint': {
+            // il maggiordomo sta per lanciare: un lampo bianco sopra di lui
+            ctx.fillStyle = `rgba(255,255,255,${1 - k})`;
+            const r = snap(3 + k * 6);
+            ctx.fillRect(snap(p.x) - 0.75, snap(p.y) - r, 1.5, r * 2); ctx.fillRect(snap(p.x) - r, snap(p.y) - 0.75, r * 2, 1.5);
+            break;
+          }
+          case 'bat': {
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98;
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = '#1c1230';
+            const f = Math.floor(p.t * 20) % 2;
+            ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
+            ctx.fillRect(snap(p.x) - 4.5, snap(p.y) - (f ? 3 : 0), 3, 1.5); ctx.fillRect(snap(p.x) + 1.5, snap(p.y) - (f ? 3 : 0), 3, 1.5);
+            ctx.globalAlpha = 1;
+            break;
+          }
           case 'ring': {
-            // onda dorata del respiro all'uscita dal level up
+            // onda dorata del respiro all'uscita dal level up (rossa per l'urlo del boss)
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = `rgba(242,193,78,${0.8 * (1 - k)})`;
+            ctx.strokeStyle = p.red ? `rgba(255,50,80,${0.8 * (1 - k)})` : `rgba(242,193,78,${0.8 * (1 - k)})`;
             ctx.lineWidth = 10 * (1 - k) + 2;
             ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * (0.3 + k * 0.8), p.r * (0.3 + k * 0.8) * 0.75, 0, 0, 7); ctx.stroke();
             ctx.globalCompositeOperation = 'source-over';
@@ -656,6 +900,58 @@
       if (state.revives > 0) panelText('🕯', cssW - pad, top + 82, 'right', 15, COL.gold);
     }
 
+    // Barra della salute del boss: in alto al centro, sotto l'interfaccia.
+    function drawBossBar(state) {
+      const b = state.boss;
+      if (!b || b.state === 'dead') return;
+      const intro = b.state === 'intro' ? 1 - b.t / b.def.intro : 1;
+      const w = Math.min(560, cssW - 28), x = (cssW - w) / 2;
+      const y = cssW < 560 ? 132 : 86, bh = 12;
+      ctx.globalAlpha = Math.min(1, intro * 2);
+      panelText(b.def.name, x + 2, y - 12, 'left', 15, '#ffb0b8');
+      if (b.phase === 2) panelText('INFURIATO', x + w - 2, y - 12, 'right', 13, '#ff4d66');
+      ctx.fillStyle = 'rgba(10,6,18,0.85)'; ctx.fillRect(x - 3, y - 3, w + 6, bh + 6);
+      ctx.fillStyle = '#2a0a14'; ctx.fillRect(x, y, w, bh);
+      const f = Math.max(0, b.hp / b.maxHp) * Math.min(1, intro * 1.2);
+      // la salute appena persa resta visibile un attimo in chiaro
+      b.shown = b.shown == null ? f : Math.max(f, b.shown - 0.4 / 60);
+      ctx.fillStyle = '#ffd0d8'; ctx.fillRect(x, y, w * b.shown, bh);
+      const gr = ctx.createLinearGradient(0, y, 0, y + bh);
+      gr.addColorStop(0, '#ff3355'); gr.addColorStop(1, '#8e1129');
+      ctx.fillStyle = gr; ctx.fillRect(x, y, w * f, bh);
+      // tacca a metà: lì cambia fase
+      ctx.fillStyle = '#120a16'; ctx.fillRect(x + w * b.def.phase2At - 1, y, 2, bh);
+      ctx.strokeStyle = COL.goldDeep; ctx.lineWidth = 1.5; ctx.strokeRect(x - 0.5, y - 0.5, w + 1, bh + 1);
+      ctx.globalAlpha = 1;
+    }
+
+    // Frecce ai bordi dello schermo verso il boss o il passaggio fuori vista.
+    function drawPointers(state, toCss) {
+      const targets = [];
+      if (state.boss && state.boss.state !== 'dead') targets.push({ x: state.boss.x, y: state.boss.y - 40, color: '#ff4d66' });
+      if (state.exit) targets.push({ x: state.exit.x, y: state.exit.y, color: COL.gold, label: state.exit.next });
+      for (const t of targets) {
+        const [sx, sy] = toCss(t.x, t.y);
+        const m = 36;
+        if (sx > m && sx < cssW - m && sy > m && sy < cssH - m) {
+          if (t.label) panelText('→ ' + t.label, sx, sy - 60, 'center', 15, COL.gold);
+          continue;
+        }
+        const cx = cssW / 2, cy = cssH / 2, dx = sx - cx, dy = sy - cy;
+        const k = Math.min((cssW / 2 - m) / Math.abs(dx || 1e-6), (cssH / 2 - m) / Math.abs(dy || 1e-6));
+        const px = cx + dx * k, py = cy + dy * k, a = Math.atan2(dy, dx);
+        ctx.save();
+        ctx.translate(px, py); ctx.rotate(a);
+        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(clock * 6);
+        ctx.fillStyle = '#120a16';
+        ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-10, -12); ctx.lineTo(-4, 0); ctx.lineTo(-10, 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = t.color;
+        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -8); ctx.lineTo(-2, 0); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
     function drawBanner(dt) {
       if (!banner) return;
       banner.t += dt;
@@ -663,10 +959,16 @@
       const k = banner.t / banner.life;
       const a = k < 0.12 ? k / 0.12 : k > 0.75 ? (1 - k) / 0.25 : 1;
       const pop = k < 0.12 ? 1.4 - k / 0.12 * 0.4 : 1;
-      const big = Math.min(44, cssW / 10) * pop;
+      let big = Math.min(44, cssW / 10);
+      // le scritte lunghe si rimpiccioliscono per stare nello schermo
+      ctx.font = `${Math.round(big * FS)}px ${FONT}`;
+      const tw = ctx.measureText(banner.text).width;
+      if (tw > cssW - 24) big *= (cssW - 24) / tw;
+      big *= pop;
+      const by = cssH * (cssW < 560 ? 0.3 : 0.24);
       ctx.globalAlpha = a;
-      panelText(banner.text, cssW / 2, cssH * 0.24, 'center', big, banner.color);
-      panelText(banner.sub, cssW / 2, cssH * 0.24 + big * 0.85, 'center', 16, '#f0e6ff');
+      panelText(banner.text, cssW / 2, by, 'center', big, banner.color);
+      panelText(banner.sub, cssW / 2, by + Math.max(big, 30) * 0.85, 'center', 16, '#f0e6ff');
       ctx.globalAlpha = 1;
     }
 
@@ -849,7 +1151,7 @@
       panelText('SEI CADUTO', cssW / 2, y, 'center', big, '#ff4d66');
       panelText(`Resistito: ${fmtTime(state.time)}`, cssW / 2, y + big, 'center', 18, '#f0e6ff');
       panelText(`Nemici sconfitti: ${state.kills}`, cssW / 2, y + big + 26, 'center', 18, '#f0e6ff');
-      panelText(`Livello ${state.level} · Ondata ${Math.max(1, state.wave)}`, cssW / 2, y + big + 52, 'center', 18, '#9ff0ff');
+      panelText(`Livello ${state.level} · Ondata ${Math.max(1, state.wave)} · ${state.zone.def.name}`, cssW / 2, y + big + 52, 'center', 18, '#9ff0ff');
       const coins = `+${Math.floor(state.coins)} monete`;
       ctx.font = `${Math.round(20 * FS)}px ${FONT}`;
       panelText(coins, cssW / 2 + 12, y + big + 84, 'center', 20, COL.gold);

@@ -441,6 +441,254 @@
     ['.yyy.', 'yyyWY', 'yydWY', 'yydWY', 'yyyyY', 'yYYYY', '.YYY.'],
   ];
 
+
+  // ---------- passo 4: maggiordomo, mastino e il Barone ----------
+  // Maggiordomo vampiro: frac nero con le code, camicia bianca, guanti bianchi,
+  // capelli grigi pettinati all'indietro. Stessa ossatura del vampiro.
+  const BU = {
+    skin: V.skin, skinB: V.skinB,
+    coat: ['#07070c', '#121220', '#1f1f33', '#34344d'],
+    coatB: ['#040408', '#07070c', '#121220', '#1f1f33'],
+    shirt: ['#9a96aa', '#d8d4e4', '#f4f2fa', '#ffffff'],
+    glove: ['#a8a4b8', '#e6e2f0', '#ffffff', '#ffffff'],
+    pants: V.pants, boot: V.boot,
+    knife: ['#6a6a7a', '#b8b8c8', '#e8e8f4', '#ffffff'],
+  };
+  const BHEAD_PAL = { 1: '#3a3848', 2: '#6a687c', 3: '#9a98ac', 4: '#c8c6d6', s: V.skin[1], S: V.skin[0], t: V.skin[2], e: '#ff2a3d', E: '#ffb0b8', m: '#5a0a1a', f: '#ffffff' };
+  const BHEAD = [
+    '....22222.....',
+    '..222333322...',
+    '.2223334443...',
+    '.2233344443...',
+    '.22333333332..',
+    '1223ssssss2...',
+    '122Ssssssss...',
+    '122SseEsseE...',
+    '.22Sssssstss..',
+    '.12Sssssstss..',
+    '.12..SssssSs..',
+    '..1..SsmmmmS..',
+    '.....SSssSS...',
+    '......SSSS....',
+  ];
+  function drawButler(p) {
+    const pb = new PB(W, H, RES);
+    const hip = [ROOT_X, ROOT_Y - 22 + (p.bob || 0)];
+    const neck = add(hip, 180 - (p.lean || 4), 15);
+    const flow = p.flow || 0, wave = p.wave || 0;
+    // code del frac, dietro
+    pb.poly([[hip[0] - 4, hip[1] - 3], [hip[0] + 1, hip[1] - 2], [hip[0] - 3 - flow * 0.6, hip[1] + 13 + Math.sin(wave) * 1.5],
+      [hip[0] - 7 - flow, hip[1] + 12 + Math.sin(wave + 1)]], BU.coatB);
+    const shF = [neck[0] + 2, neck[1] + 3], shB = [neck[0] - 3, neck[1] + 2.5];
+    const elB = add(shB, p.armB[0], 7), haB = add(elB, p.armB[1], 7);
+    pb.capsule(shB[0], shB[1], elB[0], elB[1], 2.6, 2.3, BU.coatB);
+    pb.capsule(elB[0], elB[1], haB[0], haB[1], 2.3, 1.9, BU.coatB);
+    pb.blob(haB[0], haB[1], 2, 2, BU.glove);
+    function leg(ang, side, ramps) {
+      const h0 = [hip[0] + side, hip[1]];
+      const kn = add(h0, ang[0], 11), an = add(kn, ang[1], 10.5);
+      pb.capsule(h0[0], h0[1], kn[0], kn[1], 2.8, 2.3, ramps[0]);
+      pb.capsule(kn[0], kn[1], an[0], an[1], 2.3, 2, ramps[0]);
+      const toe = add(an, 85, 4);
+      pb.capsule(an[0], an[1] + 0.5, toe[0], toe[1] + 0.5, 1.9, 1.4, ramps[1]);
+    }
+    leg(p.legB, -1.2, [BU.pants.map((c, i) => BU.pants[Math.max(0, i - 1)]), BU.boot]);
+    leg(p.legF, 1.2, [BU.pants, BU.boot]);
+    // busto: frac corto davanti, panciotto e camicia bianca
+    pb.capsule(hip[0], hip[1] - 1, neck[0], neck[1] + 3, 4.4, 5.6, BU.coat);
+    pb.poly([[neck[0] - 0.5, neck[1] + 1], [neck[0] + 4, neck[1] + 1], [hip[0] + 4, hip[1] - 2], [hip[0] + 1, hip[1] - 1]], BU.shirt);
+    pb.line(neck[0] + 1.5, neck[1] + 3, hip[0] + 2.5, hip[1] - 2, BU.coat[1]);       // bottoni
+    pb.poly([[neck[0] + 0.5, neck[1] + 0.5], [neck[0] + 3.5, neck[1] + 0.5], [neck[0] + 2, neck[1] + 2.5]], [V.lining[1], V.lining[2], V.lining[3]]);   // farfallino rosso
+    pb.grid(BHEAD, BHEAD_PAL, Math.round(neck[0] - 6), Math.round(neck[1] - 12));
+    // braccio davanti: con il coltello quando lancia
+    const elF = add(shF, p.armF[0], 7.5), haF = add(elF, p.armF[1], 7);
+    pb.capsule(shF[0], shF[1], elF[0], elF[1], 2.8, 2.5, BU.coat);
+    pb.capsule(elF[0], elF[1], haF[0], haF[1], 2.5, 2.1, BU.coat);
+    pb.blob(haF[0], haF[1], 2.2, 2.2, BU.glove);
+    if (p.knife) {
+      const tip = add(haF, p.armF[1] + 160, 6);
+      pb.line(haF[0], haF[1], tip[0], tip[1], BU.knife[3]);
+      pb.line(haF[0] + 0.5, haF[1], tip[0] + 0.5, tip[1], BU.knife[1]);
+    }
+    pb.outline(OUTLINE);
+    return pb;
+  }
+
+  // Mastino: cane da guardia scuro e magro, occhi rossi, collare con borchie.
+  const HO = {
+    fur: ['#141218', '#26222c', '#3a3442', '#554c5e'],
+    furB: ['#0c0b10', '#141218', '#26222c', '#3a3442'],
+    collar: ['#5a0a1a', '#8e1129', '#c21d3c', '#ff4a66'],
+  };
+  function drawHound(p) {
+    const pb = new PB(W, H, RES);
+    const by = ROOT_Y - 15 + (p.bob || 0);
+    const hipP = [ROOT_X - 9, by], sh = [ROOT_X + 8, by - 2 + (p.tilt || 0)];
+    function leg(base, ang, len, ramp) {
+      const kn = add(base, ang[0], len * 0.55), pw = add(kn, ang[1], len * 0.55);
+      pb.capsule(base[0], base[1], kn[0], kn[1], 2.4, 1.8, ramp);
+      pb.capsule(kn[0], kn[1], pw[0], pw[1], 1.7, 1.5, ramp);
+      pb.capsule(pw[0], pw[1], pw[0] + 1.6, pw[1] + 0.3, 1.4, 1.2, ramp);
+    }
+    leg([hipP[0] - 1, hipP[1]], p.backB, 15, HO.furB);
+    leg([sh[0] - 1, sh[1] + 1], p.frontB, 14, HO.furB);
+    // coda
+    const tail = add(hipP, -120 + (p.tail || 0), 9);
+    pb.capsule(hipP[0] - 2, hipP[1] - 1, tail[0], tail[1], 1.8, 1, HO.fur);
+    // corpo: torace profondo, vita stretta
+    pb.capsule(hipP[0], hipP[1], sh[0], sh[1], 4.4, 6, HO.fur);
+    pb.blob(sh[0] - 1, sh[1] + 2.5, 5, 4.5, HO.fur);
+    leg([hipP[0] + 1, hipP[1] + 1], p.backF, 15, HO.fur);
+    leg([sh[0] + 1, sh[1] + 2], p.frontF, 14, HO.fur);
+    // collo e testa
+    const head = [sh[0] + 6, sh[1] - 6 + (p.headY || 0)];
+    pb.capsule(sh[0] + 1, sh[1], head[0], head[1], 3.6, 3.4, HO.fur);
+    pb.blob(head[0], head[1], 4.2, 3.6, HO.fur);
+    pb.capsule(head[0] + 2, head[1] + 1, head[0] + 8, head[1] + 2.5, 2.4, 1.8, HO.fur);    // muso
+    pb.dot(head[0] + 8.5, head[1] + 1.8, '#050408');                                     // naso
+    pb.poly([[head[0] - 3, head[1] - 2], [head[0] - 1, head[1] - 7], [head[0] + 1, head[1] - 2]], HO.furB);   // orecchio
+    pb.dot(head[0] + 2, head[1] - 0.5, '#ff2a3d'); pb.dot(head[0] + 2.5, head[1] - 0.5, '#ffb0b8');
+    if (p.snarl) { pb.line(head[0] + 4, head[1] + 3.5, head[0] + 8, head[1] + 4, '#ffffff'); }
+    pb.capsule(sh[0] + 1, sh[1] - 2, sh[0] + 3, sh[1] + 3, 1.6, 1.6, HO.collar);          // collare
+    pb.dot(sh[0] + 2.5, sh[1], '#f2c14e');
+    pb.outline(OUTLINE);
+    return pb;
+  }
+
+  // Lord Silas Thorne, il Barone dell'Abbazia: più alto di Julius, capelli
+  // d'argento pettinati all'indietro, redingote bordeaux con bottoni d'oro,
+  // mantello nero dal colletto alto con la fodera cremisi, spilla di rubino.
+  const BW = 84, BH = 92, BROOT_X = 40, BROOT_Y = 89;
+  const BA = {
+    skin: ['#8a7aa0', '#c4b8d8', '#e6def2', '#ffffff'],
+    skinB: ['#665880', '#8a7aa0', '#c4b8d8', '#e6def2'],
+    coat: ['#2a0812', '#4a0f22', '#6e1a33', '#962a4a'],
+    coatB: ['#1a040b', '#2a0812', '#4a0f22', '#6e1a33'],
+    cape: ['#040306', '#0c0a12', '#1a1624', '#2c2638'],
+    lining: ['#5a0a1a', '#8e1129', '#c21d3c', '#ff4a66'],
+    pants: ['#08070c', '#14121c', '#221e2e', '#343044'],
+    boot: ['#030205', '#0a0810', '#1a1622', '#2e2838'],
+    gold: ['#7a4f10', '#c08a22', '#f2c14e', '#fff0a8'],
+    cravat: ['#a8a0bc', '#e8e2f4', '#ffffff', '#ffffff'],
+  };
+  const BAHEAD_PAL = { 1: '#5a5870', 2: '#9896b0', 3: '#cac8dc', 4: '#f4f4ff', s: BA.skin[1], S: BA.skin[0], t: BA.skin[2],
+    e: '#ff1a33', E: '#ffd0d8', m: '#3a0610', f: '#ffffff', b: '#3a3450' };
+  const BAHEAD = {
+    normal: [
+      '.....22222......',
+      '...223333322....',
+      '..2233344443....',
+      '.22333344444....',
+      '.2233333333332..',
+      '1223333sssss2...',
+      '122332ssssssst..',
+      '12233bbbssbbbs..',
+      '12233SseEsseEs..',
+      '1223SSssssssts..',
+      '.123SSssssssts..',
+      '.12.SSssssssst..',
+      '.12..SSssmmmms..',
+      '.12...SSsfsfS...',
+      '..1....SSssS....',
+      '..1.....SSS.....',
+    ],
+    roar: [
+      '.....22222......',
+      '...223333322....',
+      '..2233344443....',
+      '.22333344444....',
+      '.2233333333332..',
+      '1223333sssss2...',
+      '122332ssssssst..',
+      '12233bbbbsbbbb..',
+      '12233SsEEssEEs..',
+      '1223SSssssssts..',
+      '.123SSssssssts..',
+      '.12.SSsssmmmmm..',
+      '.12..SSssmffmm..',
+      '.12...SSsmmmmS..',
+      '..1....SSssS....',
+      '..1.....SSS.....',
+    ],
+  };
+  function drawBaron(p) {
+    const pb = new PB(BW, BH, RES);
+    const hip = [BROOT_X + (p.hx || 0), BROOT_Y - 30 + (p.bob || 0)];
+    const lean = p.lean || 4;
+    const neck = add(hip, 180 - lean, 20);
+    const flow = p.flow || 0, wave = p.wave || 0;
+    const shF = [neck[0] + 3, neck[1] + 4], shB = [neck[0] - 4, neck[1] + 3.5];
+    // mantello: chiuso dietro le spalle, oppure spalancato come due ali
+    if (p.open) {
+      const o = p.open;
+      for (const sd of [-1, 1]) {
+        const tipX = neck[0] + sd * (16 + o * 10), tipY = neck[1] - 6 - o * 4;
+        pb.poly([[neck[0] + sd * 2, neck[1]], [tipX, tipY], [neck[0] + sd * (19 + o * 8), hip[1] + 6], [neck[0] + sd * (12 + o * 4), hip[1] + 22 + Math.sin(wave + sd) * 1.5],
+          [neck[0] + sd * 3, hip[1] + 18]], BA.cape);
+        pb.poly([[neck[0] + sd * 4, neck[1] + 3], [tipX - sd * 2, tipY + 4], [neck[0] + sd * (16 + o * 7), hip[1] + 6], [neck[0] + sd * (10 + o * 3), hip[1] + 19 + Math.sin(wave + sd) * 1.5],
+          [neck[0] + sd * 5, hip[1] + 15]], BA.lining);
+      }
+    } else {
+      const c0 = [neck[0] - 5, neck[1] + 1];
+      pb.poly([c0, [neck[0] + 4, neck[1] + 2], [hip[0] + 2, hip[1] + 24], [hip[0] - 10 - flow, hip[1] + 27 + Math.sin(wave) * 1.5],
+        [hip[0] - 17 - flow * 1.5, hip[1] + 16 + Math.sin(wave + 1) * 2]], BA.cape);
+      pb.poly([[c0[0] - 1, c0[1] + 4], [hip[0] - 4, hip[1] + 8], [hip[0] - 8 - flow * 0.8, hip[1] + 24 + Math.sin(wave) * 1.5],
+        [hip[0] - 12 - flow * 1.2, hip[1] + 18 + Math.sin(wave + 1) * 2]], BA.lining);
+    }
+    // braccio dietro
+    const elB = add(shB, p.armB[0], 9), haB = add(elB, p.armB[1], 8.5);
+    pb.capsule(shB[0], shB[1], elB[0], elB[1], 3.2, 2.8, BA.coatB);
+    pb.capsule(elB[0], elB[1], haB[0], haB[1], 2.8, 2.3, BA.coatB);
+    pb.capsule(add(elB, p.armB[1], 6)[0], add(elB, p.armB[1], 6)[1], haB[0], haB[1], 2.9, 2.6, BA.cravat.map(() => BA.coatB[2]));
+    pb.blob(haB[0], haB[1] + 0.5, 2.4, 2.4, BA.skinB);
+    function leg(ang, side, ramps) {
+      const h0 = [hip[0] + side, hip[1]];
+      const kn = add(h0, ang[0], 14), an = add(kn, ang[1], 14);
+      pb.capsule(h0[0], h0[1], kn[0], kn[1], 3.4, 2.8, ramps[0]);
+      const mid = add(kn, ang[1], 4);
+      pb.capsule(kn[0], kn[1], mid[0], mid[1], 2.8, 2.7, ramps[0]);
+      pb.capsule(mid[0], mid[1], an[0], an[1], 3, 2.5, ramps[1]);                  // stivale alto
+      const toe = add(an, 86, 5);
+      pb.capsule(an[0], an[1] + 0.5, toe[0], toe[1] + 0.5, 2.3, 1.6, ramps[1]);
+      pb.line(mid[0] - 3, mid[1], mid[0] + 3, mid[1], ramps[1][3]);
+    }
+    leg(p.legB, -1.6, [BA.pants.map((c, i) => BA.pants[Math.max(0, i - 1)]), BA.boot.map((c, i) => BA.boot[Math.max(0, i - 1)])]);
+    leg(p.legF, 1.6, [BA.pants, BA.boot]);
+    // redingote lunga fino al ginocchio, con le falde che si aprono camminando
+    pb.capsule(hip[0], hip[1] - 2, neck[0], neck[1] + 4, 6, 7.4, BA.coat);
+    const sw = (p.legF[0] || 0) * 0.08;
+    pb.poly([[hip[0] - 6.5, hip[1] - 3], [hip[0] + 6.5, hip[1] - 3], [hip[0] + 8 + Math.max(0, sw) * 2, hip[1] + 14], [hip[0] + 2, hip[1] + 15],
+      [hip[0] - 3, hip[1] + 13], [hip[0] - 8 + Math.min(0, sw) * 2, hip[1] + 15]], BA.coat);
+    pb.line(hip[0] + 1.5, hip[1] - 2, hip[0] + 2, hip[1] + 13, BA.coat[0]);
+    // bottoni d'oro, catena dell'orologio, cintura
+    const ax = neck[0] - hip[0], ay = neck[1] - hip[1];
+    for (let i = 0; i < 4; i++) pb.dot(hip[0] + 3 + ax * (0.25 + i * 0.17), hip[1] + ay * (0.25 + i * 0.17), BA.gold[i % 2 ? 2 : 3]);
+    pb.line(hip[0] + 3 + ax * 0.3, hip[1] + ay * 0.3, hip[0] - 3 + ax * 0.22, hip[1] + 2 + ay * 0.22, BA.gold[2]);
+    // jabot bianco con spilla di rubino, colletto alto del mantello
+    pb.poly([[neck[0] - 0.5, neck[1] + 1], [neck[0] + 4.5, neck[1] + 1], [neck[0] + 3.5, neck[1] + 9], [neck[0] + 1, neck[1] + 8]], BA.cravat);
+    pb.dot(neck[0] + 2.5, neck[1] + 4, BA.lining[2]); pb.dot(neck[0] + 2, neck[1] + 3.5, BA.lining[3]);
+    pb.poly([[neck[0] - 7, neck[1] - 8], [neck[0] - 2, neck[1] + 2], [neck[0] - 5, neck[1] + 4], [neck[0] - 8, neck[1] - 2]], BA.lining);
+    pb.poly([[neck[0] - 8, neck[1] - 8], [neck[0] - 6.5, neck[1] - 8], [neck[0] - 7.5, neck[1] - 1], [neck[0] - 9, neck[1] - 2]], BA.cape);
+    pb.grid(BAHEAD[p.head || 'normal'], BAHEAD_PAL, Math.round(neck[0] - 7), Math.round(neck[1] - 15));
+    // spallaccio d'oro e braccio davanti con gli artigli
+    const elF = add(shF, p.armF[0], 9.5), haF = add(elF, p.armF[1], 8.5);
+    pb.capsule(shF[0], shF[1], elF[0], elF[1], 3.5, 3, BA.coat);
+    pb.capsule(elF[0], elF[1], haF[0], haF[1], 3, 2.5, BA.coat);
+    const cuff = add(elF, p.armF[1], 6);
+    pb.capsule(cuff[0], cuff[1], haF[0], haF[1], 3, 2.7, BA.cravat);
+    pb.blob(haF[0], haF[1] + 0.5, 2.7, 2.7, BA.skin);
+    const cl = add(haF, p.armF[1], 3);
+    pb.line(cl[0], cl[1], cl[0] + 2, cl[1] + 2.5, '#ffffff'); pb.line(cl[0] - 2, cl[1], cl[0] - 1.5, cl[1] + 3, BA.skin[2]);
+    pb.blob(shF[0] + 0.5, shF[1] - 1.5, 2.6, 1.5, BA.gold);
+    if (p.glow) {
+      // sangue che si raccoglie nella mano (preavviso del ventaglio)
+      pb.blob(cl[0] + 1, cl[1] - 1, 3.2, 3.2, BA.lining, { noEdge: true });
+      pb.dot(cl[0] + 0.5, cl[1] - 1.5, '#ffd0d8');
+    }
+    pb.outline(OUTLINE);
+    return pb;
+  }
+
   RG.buildEnemySprites = function () {
     const out = {};
     const pair = (pb) => ({ img: pb.toCanvas(false), flash: pb.toCanvas(true) });
@@ -464,6 +712,45 @@
         }));
       }),
     };
+    out.butler = {
+      walk: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const s = Math.sin(k / 8 * Math.PI * 2);
+        return pair(drawButler({ lean: 4, bob: Math.abs(s) > 0.5 ? 0 : -1, flow: 2 + (k >> 1) % 2, wave: k * 0.75,
+          legF: [s * 20, s * 20 - 8], legB: [-s * 20, -s * 20 - 8], armF: [20 - s * 18, 40], armB: [-10 + s * 18, 30] }));
+      }),
+      // lancio: braccio alzato dietro la testa con il coltello, poi teso in avanti
+      throw: [
+        pair(drawButler({ lean: -4, legF: [18, -4], legB: [-18, 4], armF: [-150, -120], armB: [40, 60], knife: true })),
+        pair(drawButler({ lean: 10, legF: [24, -4], legB: [-20, 4], armF: [90, 95], armB: [-30, 10] })),
+      ],
+    };
+    out.hound = {
+      walk: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const ph = k / 8 * Math.PI * 2, s = Math.sin(ph), c = Math.cos(ph);
+        // galoppo: zampe davanti e dietro in opposizione, schiena che ondeggia
+        return pair(drawHound({ bob: Math.round(-Math.abs(c) * 2), tilt: s * 1.2, headY: -s, tail: s * 25, snarl: k % 4 < 2,
+          frontF: [40 * s + 10, 40 * s - 20], frontB: [40 * s - 10, 40 * s - 30],
+          backF: [-45 * s + 10, -45 * s + 40], backB: [-45 * s - 5, -45 * s + 30] }));
+      }),
+    };
+    const bp = (p) => pair(drawBaron(p));
+    out.baron = {
+      idle: [0, 1, 2, 3].map((k) => bp({ lean: 2, bob: k === 2 ? 1 : 0, flow: 1 + (k % 2), wave: k * 1.4,
+        legF: [14, -4], legB: [-12, 4], armF: [18, 40], armB: [-12, 30] })),
+      walk: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const s = Math.sin(k / 8 * Math.PI * 2);
+        return bp({ lean: 6, bob: Math.abs(s) > 0.5 ? 0 : -1, flow: 4 + (k >> 1) % 2, wave: k * 0.75,
+          legF: [s * 24, s * 24 - 10], legB: [-s * 24, -s * 24 - 10], armF: [20 - s * 14, 50], armB: [-8 + s * 14, 40] });
+      }),
+      // preavvisi: scatto (accovacciato, mantello raccolto), lancio (mano alzata), evocazione (mantello aperto)
+      crouch: bp({ lean: 24, hx: -2, bob: 4, flow: 1, legF: [50, -40], legB: [-30, 20], armF: [-20, 120], armB: [-50, 60] }),
+      dash: [0, 1].map((k) => bp({ lean: 38, hx: 2, bob: 2, flow: 12 + k * 2, wave: k * 2, legF: [60, 10], legB: [-50, 10], armF: [80, 95], armB: [-60, -20] })),
+      cast: bp({ lean: -6, flow: 3, legF: [20, -4], legB: [-18, 4], armF: [130, 160], armB: [-20, 20], glow: true, head: 'roar' }),
+      throwF: bp({ lean: 14, flow: 5, legF: [28, -4], legB: [-24, 4], armF: [90, 92], armB: [-30, 10] }),
+      open: [0, 1].map((k) => bp({ lean: -2, open: 0.6 + k * 0.4, wave: k * 2, legF: [22, -4], legB: [-22, 4], armF: [100, 140], armB: [-100, -140], head: 'roar' })),
+      kneel: bp({ lean: 30, bob: 9, flow: 0, legF: [95, -10], legB: [-20, 95], armF: [40, 10], armB: [-30, 10], head: 'roar' }),
+    };
+    out.baronRoot = { x: BROOT_X * RES, y: BROOT_Y * RES };
     out.bat = {
       walk: BAT.map((rows) => {
         const w = Math.max(...rows.map((r) => r.length));

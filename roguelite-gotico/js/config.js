@@ -58,7 +58,37 @@ RG.CONFIG = {
       xp: 1,
       coin: { chance: 0.15, value: 1 },  // probabilità di lasciare una moneta e quanto vale
     },
+    // Zona 2 (La Magione)
+    hound: {
+      name: 'Mastino',         // cane da guardia della villa: velocissimo, arriva in branco
+      radius: 12,
+      speed: 172,
+      hp: 22,
+      contactDamage: 8,
+      contactCooldown: 0.6,
+      xp: 2,
+      coin: { chance: 0.25, value: 1 },
+    },
+    butler: {
+      name: 'Maggiordomo',     // vampiro élite: resta a distanza e lancia coltelli
+      radius: 13,
+      speed: 78,
+      hp: 85,
+      contactDamage: 12,
+      contactCooldown: 0.9,
+      xp: 6,
+      coin: { chance: 0.6, value: 3 },
+      ranged: {
+        keepMin: 190, keepMax: 290,   // distanza a cui cerca di stare dall'eroe
+        every: 2.6,                   // secondi tra un lancio e l'altro
+        windup: 0.45,                 // il braccio si alza (preavviso) prima del lancio
+        speed: 270, damage: 9, radius: 6,
+      },
+    },
   },
+
+  // Proiettili (coltelli, dardi di sangue): spariscono contro muri e ostacoli.
+  shots: { maxAlive: 160 },
 
   spawn: {
     distMin: 430,            // spawn fuori dallo schermo, attorno all'eroe
@@ -112,14 +142,70 @@ RG.CONFIG = {
   // Se tutti i potenziamenti sono al massimo si offre questa.
   fallbackUpgrade: { id: 'heal', icon: '🍷', name: 'Tè caldo', max: Infinity, per: 0.4, desc: () => 'Recuperi il 40% della salute' },
 
+  // Le zone sono in fila: ognuna ha il suo terreno (`layout`), i suoi nemici
+  // (`mix`, righe con `from` = ondata globale) e un boss facoltativo che arriva
+  // quando l'orologio delle ondate raggiunge `bossAt` secondi.
   zones: [
     {
       id: 'borgo',
       name: 'Borgo di campagna',
+      layout: 'borgo',
       // Campagna vittoriana con rovine medievali.
       houses: 9, ruins: 7, trees: 70, fields: 6, lamps: 14,
+      boss: 'baron',
+      bossAt: 300,            // 5 minuti: fine dell'ondata 10
+    },
+    {
+      id: 'magione',
+      name: 'La Magione',
+      layout: 'magione',
+      // Interni di una villa nobiliare: stanze collegate da porte.
+      cols: 5, rows: 5,       // griglia di stanze (il mondo è diviso in parti uguali)
+      merge: 0.22,            // probabilità che un muro interno sparisca (saloni più grandi)
+      extraDoors: 0.45,       // porte in più oltre a quelle che collegano tutto
+      door: 170,              // larghezza delle porte
+      mix: [
+        { from: 1, vampire: 3, bat: 2, hound: 3, butler: 1 },
+        { from: 13, vampire: 3, bat: 2, hound: 3, butler: 2, zombie: 1 },
+        { from: 16, vampire: 4, bat: 2, hound: 4, butler: 3, zombie: 2 },
+      ],
+      // il branco di mastini sostituisce lo sciame di pipistrelli
+      swarmType: 'hound', swarmScale: 0.7,
+      ringType: 'vampire',    // nella villa l'accerchiamento lo fanno i vampiri, non gli zombie
+      boss: null,             // il boss della Magione arriverà con il passo 6
     },
   ],
+
+  // Boss. Tempi in secondi, danni prima della riduzione dell'armatura. Nomi provvisori.
+  bosses: {
+    baron: {
+      name: 'Lord Silas Thorne',
+      title: "Il Barone dell'Abbazia",
+      radius: 22,
+      hp: 3600,
+      speed: 78, speedPhase2: 96,
+      contactDamage: 16, contactCooldown: 1.0,
+      knockbackTaken: 0.08,          // quanto lo spostano i pugni (1 = come un vampiro)
+      intro: 2.2,                    // entrata in scena, invulnerabile
+      phase2At: 0.5,                 // sotto metà salute si infuria
+      rage: 1.4,                     // pausa invulnerabile del cambio di fase
+      gap: [1.3, 2.0], gapPhase2: [0.8, 1.3],   // inseguimento tra un attacco e l'altro
+      // Scatto d'ombra: una linea rossa a terra mostra dove passerà
+      dash: { windup: 0.8, windupPhase2: 0.6, chainWindup: 0.42, speed: 760, length: 420, damage: 20, chainPhase2: 2 },
+      // Ventaglio di sangue: dardi a ventaglio verso l'eroe
+      fan: { windup: 0.65, count: 5, countPhase2: 7, spread: 0.9, speed: 230, damage: 10, radius: 7, volleysPhase2: 2 },
+      // Stormo: evoca pipistrelli dal mantello
+      summon: { windup: 0.85, count: 6, countPhase2: 8, cooldown: 11 },
+      // Corona di sangue (solo fase 2): cerchio a terra, poi un anello di dardi
+      nova: { windup: 1.0, count: 18, speed: 165, damage: 10, radius: 7 },
+      drop: { gems: 14, gemValue: 6, coins: 12, coinValue: 4, heal: 0.3 },
+    },
+  },
+  bossCalmDown: 1.2,          // all'arrivo del boss i nemici della zona si dissolvono in questi secondi
+  exitRadius: 46,             // raggio del passaggio verso la zona successiva
+  transition: 1.8,            // durata del passaggio tra due zone (dissolvenza)
+  zoneSafeTime: 3,            // secondi senza nemici all'ingresso di una nuova zona
+  zoneRamp: [0.3, 45],        // in una zona nuova il tetto di nemici parte dal 30% e torna pieno in 45 s
 
   // Monete: cadono dai nemici (vedi `coin` di ogni nemico), si raccolgono
   // come le gemme e si spendono nella bottega dopo la morte.

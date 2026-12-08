@@ -1,4 +1,4 @@
-# Alba Cremisi — prototipo (passi 1, 2 e 3)
+# Alba Cremisi — prototipo (passi 1–4)
 
 Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
@@ -21,20 +21,53 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - Da tastiera: frecce per spostarsi, Invio per comprare.
 - **Salvataggio** in `localStorage` (chiave `albaCremisi.salvataggio`): monete, livelli, partite giocate, record. Se la memoria non è disponibile o è piena il gioco continua e avvisa; un salvataggio danneggiato viene copiato in `albaCremisi.salvataggio.danneggiato` e si riparte da zero. Prezzi ed effetti in `js/config.js` (`shop`, `coin` di ogni nemico).
 
+## Passo 4: il boss della zona 1 e la Magione
+
+- A **5:00** (fine dell'ondata 10) le ondate si fermano, i nemici si dissolvono nella nebbia e arriva **Lord Silas Thorne, il Barone dell'Abbazia** (nome provvisorio). In alto compare la sua barra della salute, con una tacca a metà; una freccia ai bordi dello schermo indica dov'è quando è fuori vista.
+- Attacchi, tutti annunciati prima di colpire:
+  - **Scatto d'ombra**: si accovaccia e una striscia rossa a terra mostra dove passerà; poi scatta in linea retta. Se sbatte contro un muro si ferma.
+  - **Ventaglio di sangue**: alza la mano, linee tratteggiate mostrano le traiettorie, poi lancia 5 dardi.
+  - **Stormo**: apre il mantello ed evoca 6 pipistrelli (al massimo ogni 11 s).
+  - **Corona di sangue** (solo seconda fase): un cerchio rosso si allarga a terra, poi un anello di 18 dardi.
+- Sotto metà salute **si infuria**: urla respingendo l'eroe, scatta due volte di fila, lancia due ventagli da 7 dardi e aggiunge la corona. Durante l'entrata in scena e l'urlo è invulnerabile (i pugni fanno "—").
+- Sconfitto, lascia gemme e monete, cura il 30% della salute e apre un **passaggio di luce**: entrandoci si passa alla **zona 2, La Magione**, con livelli, potenziamenti e salute che restano. Le gemme rimaste a terra vengono raccolte.
+- **La Magione**: interni di una villa generati a ogni partita su una griglia di 5×5 stanze. Prima tutte le stanze vengono collegate (ognuna è raggiungibile), poi si aprono altre porte e si abbattono alcuni muri per fare saloni. Tipi di stanza: atrio (marmo e pendolo), salone (camino, divano, pianoforte), biblioteca (scaffali), sala da pranzo (tavola apparecchiata, credenza), galleria (armature e busti). Candelabri e camini sono le luci.
+- Nuovi nemici: **Mastino** (velocissimo, arriva in branco al posto dello sciame di pipistrelli) e **Maggiordomo** (vampiro élite che resta a distanza e lancia coltelli: prima del lancio un lampo bianco e il braccio alzato). Nella villa l'accerchiamento lo fanno i vampiri. Entrando in una zona nuova il numero di nemici riparte dal 30% e torna pieno in 45 s.
+- I nemici ora **aggirano muri e case** con un campo di percorso (una ricerca in ampiezza su celle di 40 px dall'eroe, ricalcolata 5 volte al secondo) invece di inseguire in linea retta.
+- Il salvataggio ricorda anche la zona migliore raggiunta e i boss battuti (`bestZone`, `bossKills`), per le imprese future.
+- **Prove rapide**: `index.html#boss` parte 4 secondi prima del boss con 14 livelli presi a caso; `index.html#zona2` parte direttamente nella Magione. Servono solo per i test.
+
+### Numeri del boss proposti (in `js/config.js`, `bosses.baron`)
+
+| Voce | Valore | Perché |
+|---|---|---|
+| Arrivo | 5:00 | ~5 minuti a zona per stare nei 20–30 minuti di partita del design |
+| Salute | 3600 | con ~14 livelli Julius fa circa 85 danni/s se colpisce sempre; con metà del tempo passato a schivare lo scontro dura 80–90 s |
+| Contatto / scatto | 16 / 20 | lo scatto deve far male ma è annunciato per 0,8 s (0,6 s infuriato) |
+| Dardi | 10 l'uno | un ventaglio preso in pieno fa male, uno schivato a metà no |
+| Ricompensa | 14 gemme da 6, 12 monete da 4, cura 30% | il boss vale circa 2 livelli e 48 monete |
+
+### Ipotesi del passo 4 (da confermare)
+
+- Nome, aspetto e attacchi del boss sono provvisori: lo sprite è generato dal codice, finché non arrivano i fotogrammi disegnati. Per sostituirlo basta cambiare `bossFrame` in `js/renderer.js` (pose: fermo, cammina, accovacciato, scatto, lancio, mantello aperto, in ginocchio).
+- Il boss non viene spinto via dai pugni (8% della spinta) e non interrompe gli attacchi quando viene colpito.
+- L'orologio delle ondate si ferma durante il boss: nella Magione si riprende dall'ondata 11.
+- La Magione per ora non ha un boss (arriverà con il passo 6): le ondate continuano finché non si cade.
+
 ## Moduli (script classici, namespace globale `RG`)
 
 | File | Contenuto |
 |---|---|
 | `js/config.js` | Tutti i numeri da bilanciare: eroe, vampiro, spawn, zona |
 | `js/meta.js` | Progressi permanenti: monete in banca, bottega (acquisto, rimborso, prezzi), salvataggio con gestione degli errori. Non disegna nulla |
-| `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione della zona, collisioni. Non disegna nulla: emette `state.events` |
+| `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione delle zone (borgo e Magione), boss, proiettili, campo di percorso, passaggio tra le zone, collisioni. Non disegna nulla: emette `state.events` |
 | `js/input.js` | Tastiera, mouse e touch → comando `{ mx, my, attack, confirm }` |
 | `js/pixelart.js` | Motore per pixel art dal codice: arti a capsula con luce e ombra, poligoni, griglie a mano, contorni |
 | `js/animations.js` | Configurazione delle animazioni: fotogrammi, fps, loop, fotogramma d'impatto, blocchi, pivot |
 | `js/animator.js` | Caricamento dei PNG e macchina a stati delle animazioni (idle, run, attack, hurt, defeat) con eventi di impatto e di fine |
 | `assets/sprites/julius/` | Fotogrammi di Julius GoldSun: un PNG trasparente per fotogramma, `<animazione>_<n>.png`, tutti 130×126 con i piedi in (51, 114) |
 | `js/sprites.js` | Carica i fotogrammi di Julius; personaggi a scheletro per vampiro, zombie, pipistrello, gemme (e un Julius di riserva disegnato dal codice) |
-| `js/tiles.js` | Scenario in pixel art: terreno, strade, campi, case a graticcio, alberi, rovine, archi, recinti, lampioni |
+| `js/tiles.js` | Scenario in pixel art: terreno, strade, campi, case a graticcio, alberi, rovine, archi, recinti, lampioni; pavimenti, muri e arredi della Magione |
 | `js/renderer.js` | Disegno su canvas: il mondo su un canvas piccolo ingrandito a pixel netti, poi effetti, HUD e schermate a piena risoluzione |
 | `js/main.js` | Ciclo a passo fisso 60/s e `requestAnimationFrame` |
 

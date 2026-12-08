@@ -28,6 +28,10 @@
   // Ogni partita genera un borgo diverso: una strada principale, una
   // traversa, case lungo le strade, campi recintati, rovine e alberi.
   function generateZone(rng, zoneDef) {
+    return zoneDef.layout === 'magione' ? generateMansion(rng, zoneDef) : generateBorgo(rng, zoneDef);
+  }
+
+  function generateBorgo(rng, zoneDef) {
     const W = C.world.w, H = C.world.h;
     const cx = W / 2, cy = H / 2;
     const roadY = cy - 35 + Math.round((rng() - 0.5) * 120);
@@ -113,6 +117,135 @@
     return { def: zoneDef, w: W, h: H, roads, fields, obstacles, lamps, spawn, seed: 0 };
   }
 
+  // La Magione: una griglia di stanze con muri, porte e arredi. Prima si
+  // collegano tutte le stanze con un albero casuale (ogni stanza è raggiungibile),
+  // poi si aprono porte in più e si abbattono alcuni muri per fare saloni.
+  const WALL = 24;
+  function generateMansion(rng, Z) {
+    const W = C.world.w, H = C.world.h, cols = Z.cols, rows = Z.rows;
+    const cw = W / cols, chh = H / rows;
+    const obstacles = [], lamps = [], doors = [];
+    const sc = (cols / 2) | 0, sr = (rows / 2) | 0;
+    const spawn = { x: (sc + 0.5) * cw, y: (sr + 0.5) * chh };
+    // stato di ogni muro interno: 'wall' | 'door' | 'open'
+    const hEdge = [], vEdge = [];      // hEdge[r][c]: muro sotto la stanza (c,r); vEdge[r][c]: a destra
+    for (let r = 0; r < rows; r++) { hEdge.push(new Array(cols).fill('wall')); vEdge.push(new Array(cols).fill('wall')); }
+    // albero casuale (visita in profondità) dalla stanza centrale
+    const seen = new Set([sr * cols + sc]);
+    const stack = [[sc, sr]];
+    while (stack.length) {
+      const [c, r] = stack[stack.length - 1];
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [c + dx, r + dy, dx, dy])
+        .filter(([x, y]) => x >= 0 && y >= 0 && x < cols && y < rows && !seen.has(y * cols + x));
+      if (!nb.length) { stack.pop(); continue; }
+      const [x, y, dx, dy] = nb[(rng() * nb.length) | 0];
+      if (dx) vEdge[r][Math.min(c, x)] = 'door'; else hEdge[Math.min(r, y)][c] = 'door';
+      seen.add(y * cols + x);
+      stack.push([x, y]);
+    }
+    const loosen = (e) => (rng() < Z.merge ? 'open' : e === 'wall' && rng() < Z.extraDoors ? 'door' : e);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { hEdge[r][c] = loosen(hEdge[r][c]); vEdge[r][c] = loosen(vEdge[r][c]); }
+    // la stanza di partenza ha sempre quattro uscite larghe
+    if (sr > 0) hEdge[sr - 1][sc] = 'open';
+    hEdge[sr][sc] = 'open';
+    if (sc > 0) vEdge[sr][sc - 1] = 'door';
+    vEdge[sr][sc] = 'door';
+
+    const T = WALL;
+    // muro orizzontale da x0 a x1 alla quota y, con un'eventuale porta
+    function hWall(x0, x1, y, state) {
+      if (state === 'open') return;
+      if (state === 'door') {
+        const g = Z.door, mid = x0 + (x1 - x0) * (0.3 + rng() * 0.4);
+        const a = Math.round(mid - g / 2), b = Math.round(mid + g / 2);
+        obstacles.push({ kind: 'wallH', shape: 'rect', x: x0, y: y - T / 2, w: a - x0, h: T });
+        obstacles.push({ kind: 'wallH', shape: 'rect', x: b, y: y - T / 2, w: x1 - b, h: T });
+        doors.push({ x: a, y: y - 90, w: b - a, h: 180 });
+      } else obstacles.push({ kind: 'wallH', shape: 'rect', x: x0, y: y - T / 2, w: x1 - x0, h: T });
+    }
+    function vWall(x, y0, y1, state) {
+      if (state === 'open') return;
+      if (state === 'door') {
+        const g = Z.door, mid = y0 + (y1 - y0) * (0.3 + rng() * 0.4);
+        const a = Math.round(mid - g / 2), b = Math.round(mid + g / 2);
+        obstacles.push({ kind: 'wallV', shape: 'rect', x: x - T / 2, y: y0, w: T, h: a - y0 });
+        obstacles.push({ kind: 'wallV', shape: 'rect', x: x - T / 2, y: b, w: T, h: y1 - b });
+        doors.push({ x: x - 90, y: a, w: 180, h: b - a });
+      } else obstacles.push({ kind: 'wallV', shape: 'rect', x: x - T / 2, y: y0, w: T, h: y1 - y0 });
+    }
+    // muri esterni
+    obstacles.push({ kind: 'wallH', shape: 'rect', x: 0, y: 0, w: W, h: T, outer: true });
+    obstacles.push({ kind: 'wallH', shape: 'rect', x: 0, y: H - T, w: W, h: T, outer: true });
+    obstacles.push({ kind: 'wallV', shape: 'rect', x: 0, y: 0, w: T, h: H, outer: true });
+    obstacles.push({ kind: 'wallV', shape: 'rect', x: W - T, y: 0, w: T, h: H, outer: true });
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if (r < rows - 1) hWall(c * cw + (c ? T / 2 : T), (c + 1) * cw - (c < cols - 1 ? T / 2 : T), (r + 1) * chh, hEdge[r][c]);
+      if (c < cols - 1) vWall((c + 1) * cw, r * chh + (r ? -T / 2 : T), (r + 1) * chh + (r < rows - 1 ? T / 2 : -T), vEdge[r][c]);
+    }
+    // pilastri agli incroci dei muri
+    for (let r = 1; r < rows; r++) for (let c = 1; c < cols; c++)
+      obstacles.push({ kind: 'pillar', shape: 'rect', x: c * cw - T / 2 - 4, y: r * chh - T / 2 - 4, w: T + 8, h: T + 8 });
+
+    // stanze: tipo, pavimento e arredi
+    const ROOMS = ['salone', 'biblioteca', 'pranzo', 'galleria'];
+    const rooms = [];
+    const taken = doors.slice();
+    taken.push({ x: spawn.x - 150, y: spawn.y - 150, w: 300, h: 300 });
+    function free(r, pad) {
+      for (const t of taken) if (rectsOverlap(r, t, pad)) return false;
+      return true;
+    }
+    function put(o, pad) {
+      const r = o.shape === 'rect' ? o : { x: o.x - o.r, y: o.y - o.r, w: o.r * 2, h: o.r * 2 };
+      if (!free(r, pad == null ? 16 : pad)) return false;
+      taken.push(r); obstacles.push(o); return true;
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const start = r === sr && c === sc;
+      const type = start ? 'atrio' : ROOMS[(rng() * ROOMS.length) | 0];
+      const x0 = c * cw + T, y0 = r * chh + T, x1 = (c + 1) * cw - T, y1 = (r + 1) * chh - T;
+      const room = { c, r, type, x: c * cw, y: r * chh, w: cw, h: chh };
+      rooms.push(room);
+      const iw = x1 - x0, ih = y1 - y0;
+      // candelabri negli angoli: sono anche le luci della stanza
+      for (const [fx, fy] of [[0.12, 0.16], [0.88, 0.16], [0.12, 0.88], [0.88, 0.88]]) {
+        if (rng() < 0.35) continue;
+        const o = { kind: 'candelabra', shape: 'circle', x: x0 + iw * fx, y: y0 + ih * fy, r: 7 };
+        if (put(o, 6)) lamps.push({ x: o.x, y: o.y, h: 52, r: 120 });
+      }
+      if (type === 'biblioteca') {
+        // scaffali lungo il muro in alto e due file in mezzo
+        for (let x = x0 + 16; x + 96 < x1 - 10; x += 104) put({ kind: 'bookshelf', shape: 'rect', x, y: y0 + 2, w: 96, h: 22 }, 4);
+        for (const fy of [0.45, 0.72]) for (let x = x0 + 70; x + 120 < x1 - 60; x += 170)
+          put({ kind: 'bookshelf', shape: 'rect', x, y: y0 + ih * fy, w: 120, h: 22, double: true }, 30);
+      } else if (type === 'pranzo') {
+        const tw = Math.round(iw * 0.55), th = 56;
+        put({ kind: 'table', shape: 'rect', x: Math.round(x0 + (iw - tw) / 2), y: Math.round(y0 + ih * 0.46), w: tw, h: th }, 20);
+        put({ kind: 'cabinet', shape: 'rect', x: Math.round(x0 + iw * 0.5 - 40), y: y0 + 2, w: 80, h: 22 }, 4);
+      } else if (type === 'salone') {
+        put({ kind: 'fireplace', shape: 'rect', x: Math.round(x0 + iw / 2 - 50), y: y0 + 2, w: 100, h: 22 }, 4) &&
+          lamps.push({ x: x0 + iw / 2, y: y0 + 30, h: 10, r: 170, warm: true });
+        put({ kind: 'sofa', shape: 'rect', x: Math.round(x0 + iw / 2 - 60), y: Math.round(y0 + ih * 0.42), w: 120, h: 30 }, 20);
+        if (rng() < 0.6) put({ kind: 'piano', shape: 'rect', x: Math.round(x0 + iw * (rng() < 0.5 ? 0.15 : 0.62)), y: Math.round(y0 + ih * 0.66), w: 92, h: 44 }, 20);
+      } else if (type === 'galleria') {
+        // armature e busti lungo le pareti
+        for (let i = 0; i < 4; i++) {
+          const fx = 0.2 + i * 0.2;
+          put({ kind: rng() < 0.6 ? 'armor' : 'bust', shape: 'circle', x: x0 + iw * fx, y: y0 + 30, r: 11 }, 8);
+          put({ kind: rng() < 0.6 ? 'armor' : 'bust', shape: 'circle', x: x0 + iw * fx, y: y1 - 26, r: 11 }, 8);
+        }
+      } else if (type === 'atrio') {
+        put({ kind: 'clock', shape: 'rect', x: Math.round(x0 + iw / 2 - 16), y: y0 + 2, w: 32, h: 20 }, 4);
+      }
+      // piante in vaso dove c'è spazio
+      for (let i = 0; i < 2; i++) {
+        const o = { kind: 'plant', shape: 'circle', x: x0 + 40 + rng() * (iw - 80), y: y0 + 40 + rng() * (ih - 80), r: 9 };
+        put(o, 30);
+      }
+    }
+    return { def: Z, w: W, h: H, roads: [], fields: [], rooms, obstacles, lamps, spawn, seed: 0, indoor: true };
+  }
+
   // ---------- collisioni ----------
   function pushOutOfObstacles(e, zone) {
     for (const o of zone.obstacles) {
@@ -196,21 +329,34 @@
     return {
       id, type, x, y, r: d.radius, hp, maxHp: hp,
       kx: 0, ky: 0, facing: 1, contactCd: 0, flash: 0, walkTime: Math.random() * 10,
+      throwCd: d.ranged ? d.ranged.every * (0.5 + Math.random() * 0.6) : 0, windup: 0,
+      strafe: Math.random() < 0.5 ? -1 : 1, banish: 0,
     };
   }
 
   // perks: bonus permanenti della bottega (RG.meta.perks), facoltativi.
-  function newGame(seed, perks) {
+  // opts.start: 'boss' (prova: subito prima del boss, con qualche livello) o
+  // 'zona2' (prova: direttamente nella Magione). Servono solo per i test.
+  function newGame(seed, perks, opts) {
     seed = seed == null ? (Date.now() & 0xffffffff) : seed;
     const rng = mulberry32(seed);
     const zone = generateZone(rng, C.zones[0]);
     zone.seed = seed;
     const s = {
-      mode: 'playing',            // 'playing' | 'levelup' | 'dead'
+      mode: 'playing',            // 'playing' | 'levelup' | 'dead' | 'transition'
       time: 0, deadTime: 0,
-      rng, zone,
+      rng, zone, zoneIndex: 0, seed,
+      waveClock: 0,               // orologio delle ondate: si ferma durante il boss
+      zoneTime: 0,                // secondi passati nella zona attuale (senza il boss)
       hero: makeHero(zone.spawn.x, zone.spawn.y),
       enemies: [], nextId: 1,
+      shots: [],                  // proiettili {x,y,vx,vy,r,dmg,life,kind}
+      boss: null,                 // boss in scena (vedi spawnBoss)
+      bossDone: {},               // zone il cui boss è già stato battuto
+      bossesBeaten: 0,
+      exit: null,                 // passaggio verso la zona successiva {x,y,t}
+      transT: 0, transSwapped: false,
+      flow: null,                 // campo di percorso verso l'eroe (vedi updateFlow)
       gems: [],                   // gemme d'esperienza a terra {x,y,v,pull,vx,vy}
       coinDrops: [],              // monete a terra, come le gemme
       coins: 0,                   // monete raccolte in questa partita (vanno in banca alla morte)
@@ -226,26 +372,80 @@
     };
     heroStats(s);
     s.hero.hp = s.hero.maxHp;
+    if (opts && opts.start) {
+      // partenza di prova: livelli presi a caso, come dopo 5 minuti di gioco
+      for (let i = 0; i < 14; i++) {
+        const pool = C.upgrades.filter((u) => (s.upg[u.id] || 0) < u.max);
+        const u = pool[(rng() * pool.length) | 0];
+        s.upg[u.id] = (s.upg[u.id] || 0) + 1;
+        s.level++;
+      }
+      s.xpNext = xpForLevel(s.level);
+      heroStats(s);
+      s.hero.hp = s.hero.maxHp;
+      s.waveClock = C.zones[0].bossAt - (opts.start === 'boss' ? 4 : 0);
+      s.wave = 1 + Math.floor((s.waveClock - C.spawn.safeTime) / C.waves.length);
+      if (opts.start === 'zona2') { s.bossDone[0] = true; s.bossesBeaten = 1; enterZone(s, 1); }
+    }
     return s;
+  }
+
+  // Entra nella zona `idx`: nuova mappa, l'eroe tiene livelli e salute.
+  function enterZone(s, idx) {
+    const def = C.zones[idx];
+    const zone = generateZone(s.rng, def);
+    zone.seed = (s.seed + idx * 7919) >>> 0;
+    s.zone = zone; s.zoneIndex = idx;
+    const h = s.hero;
+    h.x = zone.spawn.x; h.y = zone.spawn.y; h.kx = h.ky = 0;
+    s.enemies.length = 0; s.shots.length = 0;
+    s.boss = null; s.exit = null; s.flow = null;
+    // gemme e monete rimaste nella zona vecchia vengono raccolte
+    for (const g of s.gems) gainXp(s, g.v * (1 + (s.perks.xp || 0)));
+    for (const c of s.coinDrops) s.coins += c.v * (1 + (s.perks.coins || 0));
+    s.gems.length = 0; s.coinDrops.length = 0;
+    s.spawnTimer = C.zoneSafeTime;
+    s.zoneTime = 0;
+    s.events.push({ type: 'zone', index: idx, name: def.name });
   }
 
   // ---------- passo ----------
   function step(s, cmd, dt) {
     if (s.mode === 'dead') { s.deadTime += dt; updateEnemiesIdle(s, dt); return; }
     if (s.mode === 'levelup') return;          // tempo fermo finché non si sceglie
+    if (s.mode === 'transition') { updateTransition(s, dt); return; }
     if (s.hitstop > 0) { s.hitstop -= dt; return; }
     s.time += dt;
+    updateFlow(s, dt);
     updateHero(s, cmd, dt);
     updateWaves(s, dt);
+    updateBoss(s, dt);
     updateEnemies(s, dt);
+    updateShots(s, dt);
     updatePickups(s, dt);
+    updateExit(s, dt);
     if (s.hero.hp <= 0 && s.revives > 0) revive(s);
-    if (s.hero.hp > 0 && s.pendingLevels > 0) openLevelUp(s);
+    if (s.hero.hp > 0 && s.pendingLevels > 0 && s.mode === 'playing') openLevelUp(s);
     if (s.hero.hp <= 0) {
       s.hero.hp = 0; s.hero.alive = false;
       s.mode = 'dead'; s.deadTime = 0;
       s.events.push({ type: 'heroDied', x: s.hero.x, y: s.hero.y });
     }
+  }
+
+  // Danno all'eroe da qualsiasi fonte (contatto, proiettili, scatto del boss).
+  function hurtHero(s, amount, fromX, fromY, kb) {
+    const h = s.hero;
+    if (h.invuln > 0 || !h.alive) return false;
+    const dmg = Math.max(1, Math.round(amount * (1 - h.st.armor)));
+    h.hp -= dmg;
+    h.invuln = C.hero.invuln;
+    h.hurtTime = 0.25;
+    const dx = h.x - fromX, dy = h.y - fromY, d = Math.hypot(dx, dy) || 1;
+    const k = kb == null ? C.hero.knockback : kb;
+    h.kx += dx / d * k; h.ky += dy / d * k;
+    s.events.push({ type: 'heroHurt', x: h.x, y: h.y - 24, amount: dmg });
+    return true;
   }
 
   function updateHero(s, cmd, dt) {
@@ -310,6 +510,19 @@
       s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg });
       hits++;
     }
+    const b = s.boss;
+    if (b && b.state !== 'dead') {
+      const dx = b.x - h.x, dy = b.y - h.y, d = Math.hypot(dx, dy) || 1;
+      if (d - b.r <= range && (d <= h.r + b.r || (dx * h.aimX + dy * h.aimY) / d >= cosArc)) {
+        if (bossVulnerable(b)) {
+          b.hp -= dmg; s.damageDealt += dmg; b.flash = 0.1;
+          const kb = A.knockback * b.def.knockbackTaken;
+          b.kx += dx / d * kb; b.ky += dy / d * kb;
+          s.events.push({ type: 'hit', x: b.x + (h.x - b.x) * 0.3, y: b.y - 60, amount: dmg, boss: true });
+        } else s.events.push({ type: 'blocked', x: b.x, y: b.y - 50 });
+        hits++;
+      }
+    }
     // pausa d'impatto: il mondo si ferma un istante quando il pugno va a segno
     if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
       s.hitstop = A.hitstop; s.lastHitstop = s.time;
@@ -317,10 +530,11 @@
   }
 
   // ---------- ondate ----------
-  function waveParams(n) {
+  function waveParams(n, zoneDef) {
     const W = C.waves;
-    let mix = W.mix[0];
-    for (const m of W.mix) if (m.from <= n) mix = m;
+    const rows = (zoneDef && zoneDef.mix) || W.mix;
+    let mix = rows[0];
+    for (const m of rows) if (m.from <= n) mix = m;
     return {
       interval: Math.max(W.minInterval, W.startInterval * Math.pow(W.intervalDecay, n - 1)),
       batch: 1 + Math.floor((n - 1) / W.batchEvery),
@@ -343,15 +557,23 @@
   }
 
   function updateWaves(s, dt) {
-    const W = C.waves;
-    if (s.time < C.spawn.safeTime) return;
-    const n = 1 + Math.floor((s.time - C.spawn.safeTime) / W.length);
+    const W = C.waves, Z = s.zone.def;
+    // durante il boss e finché non si prende il passaggio le ondate si fermano
+    if (s.boss || s.exit) return;
+    s.waveClock += dt;
+    s.zoneTime += dt;
+    if (s.waveClock < C.spawn.safeTime) return;
+    if (Z.boss && !s.bossDone[s.zoneIndex] && s.waveClock >= Z.bossAt) { spawnBoss(s, Z.boss); return; }
+    const n = 1 + Math.floor((s.waveClock - C.spawn.safeTime) / W.length);
     if (n !== s.wave) startWave(s, n);
     s.spawnTimer -= dt;
     if (s.spawnTimer > 0) return;
-    const p = waveParams(n);
+    const p = waveParams(n, Z);
     s.spawnTimer = p.interval;
-    for (let i = 0; i < p.batch && s.enemies.length < p.max; i++) {
+    // entrando in una zona nuova l'orda cresce in fretta ma non tutta subito
+    const ramp = s.zoneIndex > 0 ? Math.min(1, C.zoneRamp[0] + s.zoneTime / C.zoneRamp[1]) : 1;
+    const max = Math.round(p.max * ramp);
+    for (let i = 0; i < p.batch && s.enemies.length < max; i++) {
       spawnAround(s, pickType(s, p.mix), p.hpMult);
     }
   }
@@ -359,7 +581,8 @@
   function startWave(s, n) {
     const W = C.waves;
     s.wave = n;
-    const p = waveParams(n);
+    const p = waveParams(n, s.zone.def);
+    const Z = s.zone.def;
     let special = null;
     const room = Math.max(0, W.maxCap + 40 - s.enemies.length);   // gli eventi possono sforare un po' il tetto
     if (n >= W.ringFrom && (n - W.ringFrom) % W.ringEvery === 0) {
@@ -368,19 +591,20 @@
       const a0 = s.rng() * Math.PI * 2;
       for (let i = 0; i < count; i++) {
         const a = a0 + (i / count) * Math.PI * 2;
-        spawnAt(s, 'zombie', s.hero.x + Math.cos(a) * W.ringDist, s.hero.y + Math.sin(a) * W.ringDist, p.hpMult);
+        spawnAt(s, Z.ringType || 'zombie', s.hero.x + Math.cos(a) * W.ringDist, s.hero.y + Math.sin(a) * W.ringDist, p.hpMult);
       }
       special = 'ring';
     } else if (n >= W.swarmFrom && (n - W.swarmFrom) % W.swarmEvery === 0) {
-      // sciame: pipistrelli tutti dallo stesso lato
-      const count = Math.min(room, Math.round(W.swarmBase + W.swarmPerWave * (n - W.swarmFrom)));
+      // sciame: pipistrelli (o il branco di mastini della zona) tutti dallo stesso lato
+      const type = Z.swarmType || 'bat';
+      const count = Math.min(room, Math.round((W.swarmBase + W.swarmPerWave * (n - W.swarmFrom)) * (Z.swarmScale || 1)));
       const a = s.rng() * Math.PI * 2;
       const d = C.spawn.distMin;
       for (let i = 0; i < count; i++) {
         const spread = (s.rng() - 0.5) * 0.9, dd = d + s.rng() * 90;
-        spawnAt(s, 'bat', s.hero.x + Math.cos(a + spread) * dd, s.hero.y + Math.sin(a + spread) * dd, p.hpMult);
+        spawnAt(s, type, s.hero.x + Math.cos(a + spread) * dd, s.hero.y + Math.sin(a + spread) * dd, p.hpMult);
       }
-      special = 'swarm';
+      special = type === 'hound' ? 'pack' : 'swarm';
     }
     s.events.push({ type: 'wave', n, special });
   }
@@ -406,34 +630,77 @@
     }
   }
 
+  // Direzione verso l'eroe: dritta se è vicino, altrimenti lungo il campo di percorso
+  // (così i nemici girano attorno a case e muri invece di restarci incastrati).
+  function chaseDir(s, e, dx, dy, dist) {
+    const f = s.flow;
+    if (f && dist > 90) {
+      const gx = (e.x / f.cell) | 0, gy = (e.y / f.cell) | 0;
+      const nx = f.next(gx, gy);
+      if (nx) {
+        const tx = nx[0] - e.x, ty = nx[1] - e.y, tl = Math.hypot(tx, ty) || 1;
+        return [tx / tl, ty / tl];
+      }
+    }
+    return [dx / dist, dy / dist];
+  }
+
   function updateEnemies(s, dt) {
     const h = s.hero;
     const damp = Math.exp(-8 * dt);
     const list = s.enemies;
     for (const e of list) {
       const d = C.enemies[e.type];
+      e.flash = Math.max(0, e.flash - dt);
+      if (e.banish > 0) {
+        // all'arrivo del boss i nemici si dissolvono nella nebbia
+        e.banish -= dt; e.walkTime += dt * 0.4;
+        if (e.banish <= 0) e.hp = -1e9;
+        continue;
+      }
       const dx = h.x - e.x, dy = h.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
       // l'inseguimento rallenta mentre il nemico è spinto via da un colpo
       const stun = Math.min(1, Math.hypot(e.kx, e.ky) / 120);
-      const sp = d.speed * (1 - 0.8 * stun);
-      e.x += (dx / dist * sp + e.kx) * dt;
-      e.y += (dy / dist * sp + e.ky) * dt;
+      let sp = d.speed * (1 - 0.8 * stun);
+      let [ux, uy] = chaseDir(s, e, dx, dy, dist);
+      const R = d.ranged;
+      if (R) {
+        // tiene le distanze e lancia coltelli
+        if (dist < R.keepMin) { ux = -dx / dist; uy = -dy / dist; }
+        else if (dist < R.keepMax) { ux = -dy / dist * e.strafe; uy = dx / dist * e.strafe; sp *= 0.45; }
+        if (e.windup > 0) {
+          sp = 0;
+          e.windup -= dt;
+          if (e.windup <= 0) {
+            fireShot(s, e.x + e.facing * 8, e.y - 34, h.x, h.y - 20, R.speed, R.damage, R.radius, 'knife');
+            e.throwCd = R.every * (0.85 + s.rng() * 0.3);
+          }
+        } else {
+          e.throwCd -= dt;
+          if (e.throwCd <= 0 && dist < 460) { e.windup = R.windup; s.events.push({ type: 'windup', x: e.x, y: e.y - 40 }); }
+          if (e.throwCd <= 0 && dist >= 460) e.throwCd = 0.3;
+        }
+      }
+      e.x += (ux * sp + e.kx) * dt;
+      e.y += (uy * sp + e.ky) * dt;
       e.kx *= damp; e.ky *= damp;
       if (Math.abs(dx) > 2) e.facing = dx > 0 ? 1 : -1;
-      e.walkTime += dt;
-      e.flash = Math.max(0, e.flash - dt);
+      e.walkTime += dt * (sp > 1 ? 1 : 0.35);
       e.contactCd = Math.max(0, e.contactCd - dt);
 
       if (dist < e.r + h.r + 2 && e.contactCd <= 0 && h.invuln <= 0) {
-        const dmg = Math.max(1, Math.round(d.contactDamage * (1 - h.st.armor)));
-        h.hp -= dmg;
-        h.invuln = C.hero.invuln;
-        h.hurtTime = 0.25;
-        e.contactCd = d.contactCooldown;
-        h.kx += (dx / dist) * C.hero.knockback;
-        h.ky += (dy / dist) * C.hero.knockback;
-        s.events.push({ type: 'heroHurt', x: h.x, y: h.y - 24, amount: dmg });
+        if (hurtHero(s, d.contactDamage, e.x, e.y)) e.contactCd = d.contactCooldown;
+      }
+    }
+    const b = s.boss;
+    if (b && b.state !== 'dead') {
+      // i nemici non passano attraverso il boss
+      for (const e of list) {
+        const dx = e.x - b.x, dy = e.y - b.y, min = e.r + b.r, d2 = dx * dx + dy * dy;
+        if (d2 >= min * min || d2 === 0) continue;
+        const d = Math.sqrt(d2), k = (min - d) / d;
+        e.x += dx * k; e.y += dy * k;
       }
     }
     separate(list);
@@ -442,13 +709,349 @@
     for (let i = list.length - 1; i >= 0; i--) {
       if (list[i].hp > 0) continue;
       const e = list[i];
+      list.splice(i, 1);
+      if (e.banish !== 0) { s.events.push({ type: 'banish', x: e.x, y: e.y, enemy: e.type }); continue; }
       s.kills++;
       const def = C.enemies[e.type];
       dropGem(s, e.x, e.y, def.xp);
       if (def.coin && s.rng() < def.coin.chance) dropCoin(s, e.x + 6, e.y + 2, def.coin.value);
       s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type });
-      list.splice(i, 1);
     }
+  }
+
+  // ---------- campo di percorso ----------
+  // Una griglia di celle: da quella dell'eroe si calcola, a ondata (BFS), la
+  // distanza di ogni cella libera. Un nemico va verso la cella vicina più vicina
+  // all'eroe. Si ricalcola 5 volte al secondo.
+  const FLOW_CELL = 40;
+  function buildBlocked(zone) {
+    const cols = Math.ceil(zone.w / FLOW_CELL), rows = Math.ceil(zone.h / FLOW_CELL);
+    const blocked = new Uint8Array(cols * rows);
+    const pad = 10;
+    for (const o of zone.obstacles) {
+      if (o.kind === 'lamp') continue;
+      const x0 = o.shape === 'rect' ? o.x - pad : o.x - o.r - pad, x1 = o.shape === 'rect' ? o.x + o.w + pad : o.x + o.r + pad;
+      const y0 = o.shape === 'rect' ? o.y - pad : o.y - o.r - pad, y1 = o.shape === 'rect' ? o.y + o.h + pad : o.y + o.r + pad;
+      for (let gy = Math.max(0, (y0 / FLOW_CELL) | 0); gy <= Math.min(rows - 1, (y1 / FLOW_CELL) | 0); gy++)
+        for (let gx = Math.max(0, (x0 / FLOW_CELL) | 0); gx <= Math.min(cols - 1, (x1 / FLOW_CELL) | 0); gx++) {
+          const cx = (gx + 0.5) * FLOW_CELL, cy = (gy + 0.5) * FLOW_CELL;
+          if (cx > x0 && cx < x1 && cy > y0 && cy < y1) blocked[gy * cols + gx] = 1;
+        }
+    }
+    return { cols, rows, blocked };
+  }
+
+  function updateFlow(s, dt) {
+    const z = s.zone;
+    if (!z.grid) z.grid = buildBlocked(z);
+    let f = s.flow;
+    if (!f || f.zone !== z) {
+      const n = z.grid.cols * z.grid.rows;
+      f = s.flow = { zone: z, cell: FLOW_CELL, dist: new Int32Array(n), queue: new Int32Array(n), timer: 0, next: null };
+      const { cols, rows, blocked } = z.grid, dist = f.dist;
+      const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+      f.next = (gx, gy) => {
+        if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return null;
+        let best = dist[gy * cols + gx], bx = -1, by = -1;
+        if (best < 0) best = 1e9;
+        for (const [ox, oy] of DIRS) {
+          const x = gx + ox, y = gy + oy;
+          if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
+          const v = dist[y * cols + x];
+          if (v < 0 || v >= best) continue;
+          // in diagonale solo se non si taglia un angolo
+          if (ox && oy && (blocked[gy * cols + x] || blocked[y * cols + gx])) continue;
+          best = v; bx = x; by = y;
+        }
+        return bx < 0 ? null : [(bx + 0.5) * FLOW_CELL, (by + 0.5) * FLOW_CELL];
+      };
+    }
+    f.timer -= dt;
+    if (f.timer > 0) return;
+    f.timer = 0.2;
+    const { cols, rows, blocked } = z.grid, dist = f.dist, q = f.queue;
+    dist.fill(-1);
+    const hx = Math.min(cols - 1, Math.max(0, (s.hero.x / FLOW_CELL) | 0)), hy = Math.min(rows - 1, Math.max(0, (s.hero.y / FLOW_CELL) | 0));
+    let head = 0, tail = 0;
+    dist[hy * cols + hx] = 0; q[tail++] = hy * cols + hx;
+    while (head < tail) {
+      const i = q[head++], x = i % cols, y = (i / cols) | 0, v = dist[i] + 1;
+      if (x > 0 && dist[i - 1] < 0 && !blocked[i - 1]) { dist[i - 1] = v; q[tail++] = i - 1; }
+      if (x < cols - 1 && dist[i + 1] < 0 && !blocked[i + 1]) { dist[i + 1] = v; q[tail++] = i + 1; }
+      if (y > 0 && dist[i - cols] < 0 && !blocked[i - cols]) { dist[i - cols] = v; q[tail++] = i - cols; }
+      if (y < rows - 1 && dist[i + cols] < 0 && !blocked[i + cols]) { dist[i + cols] = v; q[tail++] = i + cols; }
+    }
+  }
+
+  // ---------- proiettili ----------
+  function fireShot(s, x, y, tx, ty, speed, dmg, r, kind) {
+    if (s.shots.length >= C.shots.maxAlive) return;
+    const dx = tx - x, dy = ty - y, d = Math.hypot(dx, dy) || 1;
+    s.shots.push({ x, y, vx: dx / d * speed, vy: dy / d * speed, r, dmg, life: 4, kind, age: 0 });
+  }
+  function fireShotDir(s, x, y, ang, speed, dmg, r, kind) {
+    if (s.shots.length >= C.shots.maxAlive) return;
+    s.shots.push({ x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, r, dmg, life: 4, kind, age: 0 });
+  }
+
+  function pointBlocked(zone, x, y) {
+    for (const o of zone.obstacles) {
+      if (o.kind === 'lamp' || o.kind === 'fence' || o.kind === 'plant' || o.kind === 'candelabra') continue;   // si passa sopra
+      if (o.shape === 'rect') { if (x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h) return true; }
+      else if ((x - o.x) ** 2 + (y - o.y) ** 2 < o.r * o.r) return true;
+    }
+    return x < 0 || y < 0 || x > zone.w || y > zone.h;
+  }
+
+  function updateShots(s, dt) {
+    const h = s.hero;
+    for (let i = s.shots.length - 1; i >= 0; i--) {
+      const p = s.shots[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; p.age += dt;
+      // i proiettili volano all'altezza del busto: l'ostacolo si controlla ai piedi
+      const fx = p.x, fy = p.y + 24;
+      if (p.life <= 0 || pointBlocked(s.zone, fx, fy)) {
+        s.events.push({ type: 'shotGone', x: p.x, y: p.y, kind: p.kind });
+        s.shots.splice(i, 1); continue;
+      }
+      const dx = h.x - fx, dy = h.y - fy;
+      if (dx * dx + dy * dy < (p.r + h.r) ** 2 && h.invuln <= 0 && h.alive) {
+        hurtHero(s, p.dmg, p.x - p.vx, p.y - p.vy, C.hero.knockback * 0.5);
+        s.events.push({ type: 'shotGone', x: p.x, y: p.y, kind: p.kind, hit: true });
+        s.shots.splice(i, 1);
+      }
+    }
+  }
+
+  // ---------- boss ----------
+  function bossVulnerable(b) {
+    return b.state !== 'intro' && b.state !== 'rage' && b.state !== 'dying' && b.state !== 'dead';
+  }
+
+  function spawnBoss(s, id) {
+    const def = C.bosses[id], h = s.hero;
+    // appare a un po' di distanza dall'eroe, in un punto libero
+    let x = h.x, y = h.y - 210;
+    for (let i = 0; i < 24; i++) {
+      const a = -Math.PI / 2 + (i % 2 ? 1 : -1) * Math.floor((i + 1) / 2) * 0.5, d = 210 - (i > 12 ? 70 : 0);
+      const tx = h.x + Math.cos(a) * d, ty = h.y + Math.sin(a) * d;
+      const probe = { x: tx, y: ty, r: def.radius + 6 };
+      pushOutOfObstacles(probe, s.zone);
+      if (Math.abs(probe.x - tx) + Math.abs(probe.y - ty) < 0.5) { x = tx; y = ty; break; }
+    }
+    s.boss = {
+      id, def, x, y, r: def.radius, hp: def.hp, maxHp: def.hp, kx: 0, ky: 0,
+      state: 'intro', t: def.intro, phase: 1, facing: x < h.x ? 1 : -1, flash: 0,
+      bag: [], attack: null, aimX: 0, aimY: 1, chain: 0, volleys: 0, dashLeft: 0, dashHit: false,
+      summonCd: 4, contactCd: 0, walkTime: 0, castT: 0,
+    };
+    for (const e of s.enemies) e.banish = C.bossCalmDown * (0.3 + s.rng() * 0.7);
+    s.shots.length = 0;
+    s.events.push({ type: 'bossIntro', x, y, name: def.name, title: def.title });
+  }
+
+  function nextBossAttack(s, b) {
+    if (!b.bag.length) {
+      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'dash', 'nova'];
+      for (let i = b.bag.length - 1; i > 0; i--) { const j = (s.rng() * (i + 1)) | 0; [b.bag[i], b.bag[j]] = [b.bag[j], b.bag[i]]; }
+      if (b.bag[0] === b.attack) b.bag.push(b.bag.shift());   // niente due attacchi uguali di fila
+    }
+    let a = b.bag.shift();
+    if (a === 'summon' && b.summonCd > 0) a = 'fan';
+    return a;
+  }
+
+  function bossWindup(s, b, attack, time) {
+    const D = b.def, h = s.hero;
+    b.state = 'windup'; b.attack = attack; b.t = time; b.tMax = time;
+    const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
+    b.aimX = dx / d; b.aimY = dy / d;
+    if (attack === 'dash') b.dashLen = D.dash.length;
+    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y });
+  }
+
+  function updateBoss(s, dt) {
+    const b = s.boss;
+    if (!b) return;
+    const D = b.def, h = s.hero, p2 = b.phase === 2;
+    b.flash = Math.max(0, b.flash - dt);
+    b.contactCd = Math.max(0, b.contactCd - dt);
+    b.summonCd = Math.max(0, b.summonCd - dt);
+    b.walkTime += dt;
+    const dx = h.x - b.x, dy = h.y - b.y, dist = Math.hypot(dx, dy) || 1;
+    if (b.state !== 'dash' && Math.abs(dx) > 4) b.facing = dx > 0 ? 1 : -1;
+    let moveX = 0, moveY = 0;
+    b.t -= dt;
+
+    if (b.state !== 'dying' && b.state !== 'dead' && b.hp <= 0) {
+      b.hp = 0; b.state = 'dying'; b.t = 2.4; s.shots.length = 0;
+      for (const e of s.enemies) e.banish = 0.4 + s.rng() * 0.6;
+      s.events.push({ type: 'bossDying', x: b.x, y: b.y });
+    }
+    if (b.phase === 1 && b.hp > 0 && b.hp <= b.maxHp * D.phase2At && b.state !== 'dash') {
+      b.phase = 2; b.state = 'rage'; b.t = D.rage; b.bag = [];
+      s.shots.length = 0;
+      // urlo: respinge l'eroe e i nemici vicini
+      const d = Math.hypot(h.x - b.x, h.y - b.y) || 1;
+      if (d < 240) { h.kx += (h.x - b.x) / d * 520; h.ky += (h.y - b.y) / d * 520; }
+      s.events.push({ type: 'bossRage', x: b.x, y: b.y });
+    }
+
+    switch (b.state) {
+      case 'intro':
+        if (b.t <= 0) { b.state = 'chase'; b.t = 0.6; }
+        break;
+      case 'rage':
+        if (b.t <= 0) { b.state = 'chase'; b.t = 0.4; }
+        break;
+      case 'chase': {
+        const [ux, uy] = chaseDir(s, b, dx, dy, dist);
+        const sp = p2 ? D.speedPhase2 : D.speed;
+        if (dist > b.r + h.r + 4) { moveX = ux * sp; moveY = uy * sp; }
+        if (b.t <= 0) {
+          const a = nextBossAttack(s, b);
+          const w = a === 'dash' ? (p2 ? D.dash.windupPhase2 : D.dash.windup) : D[a].windup;
+          b.chain = a === 'dash' && p2 ? D.dash.chainPhase2 - 1 : 0;
+          b.volleys = a === 'fan' && p2 ? D.fan.volleysPhase2 - 1 : 0;
+          bossWindup(s, b, a, w);
+        }
+        break;
+      }
+      case 'windup':
+        // la mira segue l'eroe per i primi due terzi del preavviso, poi si blocca
+        if (b.t > b.tMax / 3) { b.aimX = dx / dist; b.aimY = dy / dist; }
+        if (b.attack === 'dash') b.facing = b.aimX >= 0 ? 1 : -1;
+        if (b.t <= 0) bossRelease(s, b);
+        break;
+      case 'dash': {
+        const sp = D.dash.speed;
+        const step = Math.min(b.dashLeft, sp * dt);
+        b.x += b.aimX * step; b.y += b.aimY * step;
+        b.dashLeft -= step;
+        const bx = b.x, by = b.y;
+        pushOutOfObstacles(b, s.zone);
+        const stuck = Math.abs(b.x - bx) + Math.abs(b.y - by) > step * 0.6;
+        if (!b.dashHit && Math.hypot(h.x - b.x, h.y - b.y) < b.r + h.r + 6) {
+          if (hurtHero(s, D.dash.damage, b.x - b.aimX * 20, b.y - b.aimY * 20, C.hero.knockback * 1.6)) b.dashHit = true;
+        }
+        if (b.dashLeft <= 0 || stuck) {
+          if (stuck) s.events.push({ type: 'bossCrash', x: b.x + b.aimX * b.r, y: b.y + b.aimY * b.r });
+          if (b.chain > 0) { b.chain--; bossWindup(s, b, 'dash', D.dash.chainWindup); }
+          else { b.state = 'recover'; b.t = 0.55; }
+        }
+        break;
+      }
+      case 'recover':
+        if (b.t <= 0) {
+          if (b.attack === 'fan' && b.volleys > 0) { b.volleys--; bossWindup(s, b, 'fan', 0.35); break; }
+          const g = p2 ? D.gapPhase2 : D.gap;
+          b.state = 'chase'; b.t = g[0] + s.rng() * (g[1] - g[0]);
+        }
+        break;
+      case 'dying':
+        if (b.t <= 0) bossDefeated(s, b);
+        break;
+    }
+    if (b.state === 'dead') return;
+    if (b.state !== 'dash') {
+      b.x += (moveX + b.kx) * dt; b.y += (moveY + b.ky) * dt;
+      pushOutOfObstacles(b, s.zone);
+    }
+    const damp = Math.exp(-8 * dt);
+    b.kx *= damp; b.ky *= damp;
+    // contatto (non durante l'entrata in scena e la morte)
+    if ((b.state === 'chase' || b.state === 'windup' || b.state === 'recover') && b.contactCd <= 0 &&
+        Math.hypot(h.x - b.x, h.y - b.y) < b.r + h.r + 2) {
+      if (hurtHero(s, D.contactDamage, b.x, b.y)) b.contactCd = D.contactCooldown;
+    }
+    // l'eroe non passa attraverso il boss
+    const ex = h.x - b.x, ey = h.y - b.y, ed = Math.hypot(ex, ey), min = b.r + h.r;
+    if (ed < min && ed > 0 && b.state !== 'dying') { h.x = b.x + ex / ed * min; h.y = b.y + ey / ed * min; pushOutOfObstacles(h, s.zone); }
+  }
+
+  function bossRelease(s, b) {
+    const D = b.def, p2 = b.phase === 2;
+    const ox = b.x + b.facing * 14, oy = b.y - 50;
+    switch (b.attack) {
+      case 'dash':
+        b.state = 'dash'; b.dashLeft = b.dashLen; b.dashHit = false;
+        s.events.push({ type: 'bossDash', x: b.x, y: b.y, ax: b.aimX, ay: b.aimY });
+        return;
+      case 'fan': {
+        const F = D.fan, n = p2 ? F.countPhase2 : F.count;
+        const a0 = Math.atan2(b.aimY, b.aimX);
+        for (let i = 0; i < n; i++) fireShotDir(s, ox, oy, a0 + (i / (n - 1) - 0.5) * F.spread, F.speed, F.damage, F.radius, 'blood');
+        s.events.push({ type: 'bossCast', attack: 'fan', x: ox, y: oy });
+        break;
+      }
+      case 'nova': {
+        const N = D.nova, a0 = s.rng() * Math.PI;
+        for (let i = 0; i < N.count; i++) fireShotDir(s, b.x, b.y - 40, a0 + i / N.count * Math.PI * 2, N.speed, N.damage, N.radius, 'blood');
+        s.events.push({ type: 'bossCast', attack: 'nova', x: b.x, y: b.y - 40 });
+        break;
+      }
+      case 'summon': {
+        const M = D.summon, n = p2 ? M.countPhase2 : M.count;
+        const hpMult = waveParams(Math.max(1, s.wave), s.zone.def).hpMult;
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2;
+          spawnAt(s, 'bat', b.x + Math.cos(a) * 50, b.y - 10 + Math.sin(a) * 40, hpMult);
+        }
+        b.summonCd = M.cooldown;
+        s.events.push({ type: 'bossCast', attack: 'summon', x: b.x, y: b.y - 40 });
+        break;
+      }
+    }
+    b.state = 'recover'; b.t = b.attack === 'fan' && b.volleys > 0 ? 0.25 : 0.6;
+  }
+
+  function bossDefeated(s, b) {
+    const D = b.def.drop;
+    b.state = 'dead';
+    s.kills++;
+    s.bossDone[s.zoneIndex] = true;
+    s.bossesBeaten++;
+    for (let i = 0; i < D.gems; i++) {
+      const a = i / D.gems * Math.PI * 2, r = 30 + s.rng() * 40;
+      dropGem(s, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.7, D.gemValue);
+    }
+    for (let i = 0; i < D.coins; i++) {
+      const a = s.rng() * Math.PI * 2, r = 20 + s.rng() * 50;
+      dropCoin(s, b.x + Math.cos(a) * r, b.y + Math.sin(a) * r * 0.7, D.coinValue);
+    }
+    const h = s.hero;
+    h.hp = Math.min(h.maxHp, h.hp + h.maxHp * D.heal);
+    s.events.push({ type: 'bossDefeated', x: b.x, y: b.y, name: b.def.name });
+    // il passaggio verso la zona successiva si apre dove è caduto il boss
+    if (s.zoneIndex + 1 < C.zones.length) {
+      const probe = { x: b.x, y: b.y, r: C.exitRadius };
+      pushOutOfObstacles(probe, s.zone);
+      s.exit = { x: probe.x, y: probe.y, t: 0, next: C.zones[s.zoneIndex + 1].name };
+      s.events.push({ type: 'exitOpen', x: s.exit.x, y: s.exit.y });
+    }
+    s.boss = null;
+  }
+
+  // ---------- passaggio tra le zone ----------
+  function updateExit(s, dt) {
+    const x = s.exit;
+    if (!x) return;
+    x.t += dt;
+    const h = s.hero;
+    if (x.t > 1 && Math.hypot(h.x - x.x, h.y - x.y) < C.exitRadius) {
+      s.mode = 'transition'; s.transT = 0; s.transSwapped = false;
+      h.invuln = Math.max(h.invuln, 2);
+      s.events.push({ type: 'transition', name: x.next });
+    }
+  }
+
+  function updateTransition(s, dt) {
+    s.transT += dt;
+    if (!s.transSwapped && s.transT >= C.transition / 2) {
+      s.transSwapped = true;
+      enterZone(s, s.zoneIndex + 1);
+    }
+    if (s.transT >= C.transition) { s.mode = 'playing'; s.hero.invuln = 1; }
   }
 
   // Separazione tra nemici con una griglia spaziale: ogni nemico controlla
@@ -620,5 +1223,5 @@
     return s.mode === 'dead' && s.deadTime >= C.restartDelay;
   }
 
-  RG.sim = { newGame, heroStats, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32 };
+  RG.sim = { newGame, heroStats, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32, enterZone };
 })(window.RG);
