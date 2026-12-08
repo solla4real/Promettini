@@ -50,6 +50,7 @@
     let levelUpClock = 0;   // da quanto è aperta la scelta (per l'animazione)
     let specialT = 0;       // per quanto mostrare la posa della mossa speciale
     let auraT = 0;          // scintille dorate attorno ai pugni da fermo
+    let deadT = 0, landed = false, lastStep = -1, ghostPunch = -1;   // caduta di Julius e passi della corsa
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -80,6 +81,7 @@
               // il lampo dorato è già nel fotogramma del pugno: solo scintille
               const bx = h.x + f * (42 + Math.random() * 4), by = h.y - 50 + (Math.random() - 0.5) * 6;
               for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
+              particles.push({ kind: 'shock', x: bx + f * 6, y: by, f, t: 0, life: 0.2 });
               break;
             }
             const bx = h.x + f * (27 + Math.random() * 4), by = h.y - 49 + ev.ay * 8 + (Math.random() - 0.5) * 6;
@@ -155,6 +157,9 @@
     function gemColor(v) {
       return v >= 10 ? COL.xpHigh : v >= 3 ? COL.xpMid : COL.xpLow;
     }
+    function dust(x, y) {
+      return { kind: 'dust', x, y: y - 1, vx: (Math.random() - 0.5) * 30, vy: -8 - Math.random() * 12, t: 0, life: 0.35 + Math.random() * 0.2 };
+    }
     function mist(x, y) {
       return { kind: 'mist', x: x + (Math.random() - 0.5) * 26, y: y + (Math.random() - 0.5) * 16,
         vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 20, t: 0, life: 0.6 + Math.random() * 0.4 };
@@ -168,6 +173,7 @@
       consumeEvents(state);
       specialT = Math.max(0, specialT - dt);
       const h = state.hero;
+      if (h.alive) { deadT = 0; landed = false; } else deadT += dt;
       const viewW = low.width / W2B, viewH = low.height / W2B;   // mondo visibile
       camX = Math.max(viewW / 2, Math.min(state.zone.w - viewW / 2, h.x));
       camY = Math.max(viewH / 2, Math.min(state.zone.h - viewH / 2, h.y - 10));
@@ -217,6 +223,7 @@
       for (const p of particles) if (p.kind === 'corpse') list.push({ y: p.y, corpse: p });
       list.push({ y: h.y, hero: true });
       list.sort((a, b) => a.y - b.y);
+      drawGhosts();
       for (const it of list) {
         if (it.o) drawObstacle(it.o);
         else if (it.e) drawEnemy(it.e);
@@ -322,35 +329,62 @@
       }
     }
 
-    // Julius dal foglio: un fotogramma per mossa, animato con piccoli
-    // sobbalzi (corsa), respiro (fermo) e rinculo (colpito).
+    // Julius dal foglio. Fermo: respiro a 4 fotogrammi. Corsa: 6 fotogrammi
+    // con polvere ai passi. Pugno: carica, colpo col lampo del foglio e scia
+    // dorata. Colpito: busto all'indietro e lampo chiaro. Sconfitta: caduta.
     function drawJulius(h, state, J) {
       const k = RG.SPRITE_SCALE;
-      let fr = J.idle, dy = 0, dx = 0;
-      if (!h.alive) fr = J.defeated;
-      else if (h.attacking > 0) {
-        fr = J.attack;
-        dx = (h.attacking > 0.14 ? 1 : 0) * k * 2;       // affondo in avanti
+      let fr = J.idle[0], dy = 0, dx = 0;
+      if (!h.alive) {
+        // caduta all'indietro in un arco, poi a terra
+        const t = Math.min(1, deadT / 0.45);
+        if (deadT < 0.12) fr = J.hurt[0];
+        else {
+          fr = J.defeated[0];
+          dx = -10 * t;
+          dy = -Math.sin(t * Math.PI) * 10;
+          if (!landed && t >= 1) {
+            landed = true;
+            for (let i = 0; i < 10; i++) particles.push(dust(h.x - h.facing * 10 + (Math.random() - 0.5) * 30, h.y));
+            shake = Math.max(shake, 5);
+          }
+        }
+      } else if (h.hurtTime > 0.08) {
+        fr = J.hurt[0];
+        dx = -2 * k;
+      } else if (h.attacking > 0) {
+        const t = 0.22 - h.attacking;               // tempo dall'inizio del pugno
+        if (t < 0.035) { fr = J.windup[0]; dx = -k; }
+        else {
+          fr = J.attack[0];
+          dx = t < 0.09 ? 3 * k : k;                  // affondo
+          if (ghostPunch !== h.punchCount) {
+            ghostPunch = h.punchCount;
+            if (h.punchCount % 2 === 0) {   // un pugno sì e uno no, per non coprire Julius
+              particles.push({ kind: 'ghost', img: fr.ghost, ax: fr.ax, ay: fr.ay, x: h.x - h.facing * 7, y: h.y, f: h.facing, t: 0, life: 0.14 });
+            }
+          }
+        }
       } else if (h.moving) {
-        fr = J.run;
-        const ph = h.walkTime * 9 * Math.PI;
-        dy = -Math.abs(Math.sin(ph)) * 3 * k;             // passi
+        const n = J.run.length, i = Math.floor(h.walkTime * 11) % n;
+        fr = J.run[i];
+        if (i % 3 === 0 && i !== lastStep) {
+          particles.push(dust(h.x - h.facing * (6 + Math.random() * 6), h.y));
+        }
+        lastStep = i;
       } else {
-        dy = -Math.round((Math.sin(clock * 3) + 1) * 0.5) * k;   // respiro
+        fr = J.idle[Math.floor(clock * 3.2) % J.idle.length];
       }
-      if (h.alive && h.hurtTime > 0.08) dx -= 2 * k;     // rinculo
       const img = h.hurtTime > 0.16 && h.alive ? fr.flash : fr.img;
       const blink = h.invuln > 0 && h.alive && Math.floor(h.invuln * 20) % 2 === 0;
-      if (blink) ctx.globalAlpha = 0.5;
+      if (blink) ctx.globalAlpha = 0.55;
       drawSprite(img, h.x + h.facing * dx, h.y + dy, h.facing, 0, fr.ax, fr.ay);
       ctx.globalAlpha = 1;
       if (specialT > 0 && h.alive) {
-        // mossa speciale: alone d'aurora attorno a Julius
-        const a = Math.min(1, specialT * 3);
+        // mossa speciale: Julius brilla d'oro per un attimo
         ctx.save();
-        ctx.globalAlpha = 0.35 * a;
-        ctx.fillStyle = COL.gold;
-        ctx.beginPath(); ctx.ellipse(h.x, h.y - 38, 34, 46, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = Math.min(1, specialT * 2.5) * 0.6;
+        drawSprite(fr.ghost, h.x, h.y, h.facing, 0, fr.ax, fr.ay);
         ctx.restore();
       }
       // da fermo: piccole scariche dorate attorno ai pugni (come nel foglio)
@@ -367,7 +401,7 @@
 
     function drawEnemy(e) {
       const S = sprites[e.type] || sprites.vampire;
-      const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 4 : 7;
+      const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 8 : 14;   // fotogrammi al secondo
       const fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
       const img = e.flash > 0 ? fr.flash : fr.img;
       ctx.save();
@@ -404,16 +438,29 @@
       ctx.drawImage(img, Math.round(x - img.width * k / 2), Math.round(y - img.height * k / 2), img.width * k, img.height * k);
     }
 
+    // scia dorata del pugno: la sagoma di Julius che svanisce dietro di lui
+    function drawGhosts() {
+      for (const p of particles) {
+        if (p.kind !== 'ghost') continue;
+        const k = p.t / p.life;
+        ctx.globalAlpha = 0.3 * (1 - k);
+        drawSprite(p.img, p.x - p.f * k * 6, p.y, p.f, 0, p.ax, p.ay);
+      }
+      ctx.globalAlpha = 1;
+    }
+
     function drawCorpse(p) {
-      // il vampiro si sgretola in cenere
-      const k = p.t / p.life;
-      ctx.save(); ctx.translate(p.x, p.y);
-      ctx.scale(p.facing, 1 - k * 0.8);
-      ctx.globalAlpha = 1 - k;
-      ctx.fillStyle = p.enemy === 'zombie' ? '#3d4a34' : '#2a2433';
-      ctx.beginPath(); ctx.ellipse(0, -14, 9, 18, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = p.enemy === 'zombie' ? COL.zEye : COL.vEye; ctx.fillRect(3, -32, 2.5, 1.8);
+      // il nemico lampeggia, poi sprofonda e si sgretola in cenere
+      const S = sprites[p.enemy] || sprites.vampire;
+      const fr = S.walk[0], k = p.t / p.life;
+      if (p.t < 0.07) { drawSprite(fr.flash, p.x, p.y, p.facing, 0, sprites.root.x, sprites.root.y); return; }
+      const sink = Math.round(k * k * 40 / RG.SPRITE_SCALE) * RG.SPRITE_SCALE;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(p.x - 60, p.y - 120, 120, 121); ctx.clip();
+      ctx.globalAlpha = 1 - k * 0.7;
+      drawSprite(fr.img, p.x, p.y + sink, p.facing, 0, sprites.root.x, sprites.root.y);
       ctx.restore();
+      if (Math.random() < 0.25) particles.push(ash(p.x + (Math.random() - 0.5) * 18, p.y - 40 + sink + Math.random() * 20));
     }
 
     // ---------- scenario ----------
@@ -431,6 +478,7 @@
     }
 
     // ---------- particelle e testi ----------
+    const snap = (v) => Math.round(v / RG.SPRITE_SCALE) * RG.SPRITE_SCALE;   // sulla griglia dei pixel
     function drawParticles(dt) {
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
@@ -466,14 +514,31 @@
             ctx.globalCompositeOperation = 'source-over';
             break;
           }
+          case 'ghost': break;      // disegnata dietro ai personaggi, vedi drawGhosts
+          case 'shock': {
+            // onda d'urto davanti al pugno, a pixel
+            const r = 4 + k * 22, a = 1 - k;
+            ctx.fillStyle = `rgba(255,226,130,${a})`;
+            for (let j = -5; j <= 5; j++) {
+              const ang = j / 5 * 1.1;
+              const x = p.x + p.f * Math.cos(ang) * r * 0.55, y = p.y + Math.sin(ang) * r;
+              ctx.fillRect(snap(x) - 0.75, snap(y) - 0.75, 1.5, 1.5);
+            }
+            break;
+          }
+          case 'dust':
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94;
+            ctx.fillStyle = `rgba(150,130,110,${0.45 * (1 - k)})`;
+            { const r = Math.round((2 + k * 5) / 0.75) * 0.75; ctx.fillRect(snap(p.x - r), snap(p.y - r * 0.6), r * 2, r * 1.2); }
+            break;
           case 'spark':
             p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
-            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
             ctx.globalAlpha = 1;
             break;
           case 'ash':
             p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.vx *= 0.98;
-            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
             ctx.globalAlpha = 1;
             break;
           case 'mist':

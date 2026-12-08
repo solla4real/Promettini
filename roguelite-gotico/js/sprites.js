@@ -445,20 +445,20 @@
     const out = {};
     const pair = (pb) => ({ img: pb.toCanvas(false), flash: pb.toCanvas(true) });
     out.vampire = {
-      walk: [0, 1, 2, 3].map((k) => {
-        const s = Math.sin(k / 4 * Math.PI * 2);
+      walk: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const s = Math.sin(k / 8 * Math.PI * 2);
         return pair(drawVampire({
-          lean: 10, bob: Math.abs(s) > 0.5 ? 0 : -1, flow: 4 + k % 2, wave: k * 1.5,
+          lean: 10, bob: Math.abs(s) > 0.5 ? 0 : -1, flow: 4 + (k >> 1) % 2, wave: k * 0.75,
           legF: [s * 24, s * 24 - 8], legB: [-s * 24, -s * 24 - 8],
           armF: [70 + s * 6, 95], armB: [60 - s * 6, 92],
         }));
       }),
     };
     out.zombie = {
-      walk: [0, 1, 2, 3].map((k) => {
-        const s = Math.sin(k / 4 * Math.PI * 2);
+      walk: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => {
+        const s = Math.sin(k / 8 * Math.PI * 2);
         return pair(drawZombie({
-          lean: 22 + s * 3, bob: k % 2 ? 1 : 0,
+          lean: 22 + s * 3, bob: Math.abs(s) > 0.6 ? 1 : 0,
           legF: [s * 18 + 4, s * 18 - 6], legB: [-s * 12 - 6, -s * 10 + 2],
           armF: [82 + s * 5, 88], armB: [76 - s * 5, 84],
         }));
@@ -520,29 +520,32 @@
     return S;
   };
 
-  // Julius dal foglio: ogni fotogramma diventa { img, flash, ax, ay }.
-  // flash è la sagoma bianca per quando viene colpito.
+  // Julius dal foglio: ogni mossa diventa una lista di { img, flash, ax, ay }.
+  // flash è la sagoma chiara per quando viene colpito.
   function loadJulius(done) {
     const art = RG.JULIUS_ART;
     if (!art) return;
     const names = Object.keys(art), out = {};
     let left = names.length;
+    const cut = (im, x, w, h, tint) => {
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      g.drawImage(im, x, 0, w, h, 0, 0, w, h);
+      if (tint) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = tint; g.fillRect(0, 0, w, h); }
+      return c;
+    };
     for (const n of names) {
-      const im = new Image();
+      const a = art[n], im = new Image();
       im.onload = () => {
-        const img = document.createElement('canvas');
-        img.width = im.width; img.height = im.height;
-        img.getContext('2d').drawImage(im, 0, 0);
-        const flash = document.createElement('canvas');
-        flash.width = im.width; flash.height = im.height;
-        const f = flash.getContext('2d');
-        f.drawImage(im, 0, 0);
-        f.globalCompositeOperation = 'source-atop';
-        f.fillStyle = '#fff6e0'; f.fillRect(0, 0, im.width, im.height);
-        out[n] = { img, flash, ax: art[n].ax, ay: art[n].ay };
+        out[n] = [];
+        for (let i = 0; i < a.n; i++) {
+          out[n].push({ img: cut(im, i * a.w, a.w, a.h), flash: cut(im, i * a.w, a.w, a.h, '#fff6e0'),
+            ghost: cut(im, i * a.w, a.w, a.h, '#f2c14e'), ax: a.ax, ay: a.ay });
+        }
         if (--left === 0) done(out);
       };
-      im.src = art[n].src;
+      im.src = a.src;
     }
   }
 })(window.RG);
