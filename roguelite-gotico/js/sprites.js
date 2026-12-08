@@ -204,6 +204,15 @@
     '..o..',
   ];
 
+  // ---------- moneta: quattro fotogrammi che girano ----------
+  const COIN_PAL = { y: '#f2c14e', Y: '#a8741d', W: '#fff6c8' };
+  const COIN = [
+    ['.yyy.', 'yWyyY', 'yWyyY', 'yyyyY', '.YYY.'],
+    ['.yy.', 'yWyY', 'yWyY', 'yyyY', '.YY.'],
+    ['W', 'y', 'y', 'Y', 'Y'],
+    ['.yy.', 'yyWY', 'yyWY', 'yyyY', '.YY.'],
+  ];
+
   // ---------- costruzione delle immagini ----------
   function build(rows, pal, flash) {
     const h = rows.length, w = Math.max(...rows.map((r) => r.length));
@@ -246,6 +255,7 @@
       mid: pair(GEM, { o: '#d99a1e', O: '#ffd56b', W: '#ffffff' }),
       high: pair(GEM, { o: '#c0244f', O: '#ff7aa0', W: '#ffffff' }),
     };
+    S.coin = COIN.map((rows) => pair(rows, COIN_PAL));
     return S;
   };
 })(window.RG);

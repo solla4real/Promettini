@@ -2,6 +2,8 @@
 // Unità: pixel del mondo, secondi. Nomi provvisori.
 window.RG = window.RG || {};
 
+const pctOf = (v) => Math.round(v * 100);   // 0.15 → 15 (per i testi)
+
 RG.CONFIG = {
   world: { w: 2400, h: 2400 },
 
@@ -32,6 +34,7 @@ RG.CONFIG = {
       contactDamage: 12,
       contactCooldown: 0.8,
       xp: 2,
+      coin: { chance: 0.35, value: 1 },  // probabilità di lasciare una moneta e quanto vale
     },
     zombie: {
       name: 'Zombie',          // lento, resistente, arriva in massa
@@ -41,6 +44,7 @@ RG.CONFIG = {
       contactDamage: 10,
       contactCooldown: 1.0,
       xp: 3,
+      coin: { chance: 0.5, value: 2 },  // probabilità di lasciare una moneta e quanto vale
     },
     bat: {
       name: 'Pipistrello',     // fragile e velocissimo, arriva a sciami
@@ -50,6 +54,7 @@ RG.CONFIG = {
       contactDamage: 5,
       contactCooldown: 0.7,
       xp: 1,
+      coin: { chance: 0.15, value: 1 },  // probabilità di lasciare una moneta e quanto vale
     },
   },
 
@@ -114,6 +119,31 @@ RG.CONFIG = {
     },
   ],
 
+  // Monete: cadono dai nemici (vedi `coin` di ogni nemico), si raccolgono
+  // come le gemme e si spendono nella bottega dopo la morte.
+  coins: {
+    maxOnGround: 150,        // oltre, le nuove monete si sommano a quelle a terra
+  },
+
+  // Bottega: potenziamenti PERMANENTI comprati con le monete tra una partita e l'altra.
+  // Prezzo del livello n (da 0) = cost × growth^n, arrotondato a 5.
+  // `per` è l'effetto di ogni livello; si somma ai potenziamenti del level up.
+  // Nomi e testi provvisori.
+  shop: {
+    growth: 1.6,
+    items: [
+      { id: 'hp',     icon: '❤', name: 'Vigore',           max: 5, per: 10,   cost: 40,  desc: (v) => `+${v} salute massima` },
+      { id: 'damage', icon: '👊', name: 'Nocche dure',      max: 5, per: 0.05, cost: 60,  desc: (v) => `+${pctOf(v)}% danno dei pugni` },
+      { id: 'rate',   icon: '💨', name: 'Mani svelte',      max: 5, per: 0.04, cost: 60,  desc: (v) => `+${pctOf(v)}% velocità dei pugni` },
+      { id: 'speed',  icon: '👢', name: 'Gambe allenate',   max: 3, per: 0.05, cost: 50,  desc: (v) => `+${pctOf(v)}% velocità di movimento` },
+      { id: 'magnet', icon: '✦', name: 'Occhio attento',   max: 3, per: 0.15, cost: 40,  desc: (v) => `+${pctOf(v)}% raggio di raccolta` },
+      { id: 'coins',  icon: '💰', name: 'Borsa capiente',   max: 5, per: 0.1,  cost: 50,  desc: (v) => `+${pctOf(v)}% monete raccolte` },
+      { id: 'xp',     icon: '📜', name: 'Mente sveglia',    max: 5, per: 0.08, cost: 50,  desc: (v) => `+${pctOf(v)}% esperienza` },
+      { id: 'revive', icon: '🕯', name: 'Rinascita',        max: 1, per: 1,    cost: 300, desc: () => 'Ti rialzi una volta a partita' },
+    ],
+  },
+
+  reviveHp: 0.5,              // la rinascita riporta a questa frazione della salute
   restartDelay: 1.0,          // secondi prima di poter ripartire dopo la morte
   levelUpDelay: 0.35,         // secondi prima che la scelta del level up accetti input
 };

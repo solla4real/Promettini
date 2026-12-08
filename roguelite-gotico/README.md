@@ -1,4 +1,4 @@
-# Alba Cremisi — prototipo (passi 1 e 2)
+# Alba Cremisi — prototipo (passi 1, 2 e 3)
 
 Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
@@ -13,11 +13,20 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - **Ondate**: una nuova ogni 30 secondi, con più nemici, spawn più fitti e nemici più resistenti. Dall'ondata 2 arrivano i **pipistrelli** (fragili e veloci, anche a sciami), dalla 3 gli **zombie** (lenti e resistenti), dalla 5 gli accerchiamenti di zombie. Tetto di 220 nemici vivi.
 - Tutti i numeri (curva dell'esperienza, potenziamenti, ondate, nemici) sono in `js/config.js`.
 
+## Passo 3: monete e bottega
+
+- I nemici possono lasciare **monete** (vampiri 35% da 1, zombie 50% da 2, pipistrelli 15% da 1), attirate come le gemme. Contatore in alto a destra.
+- Alla morte le monete vanno in banca e si apre la **Bottega**: 8 potenziamenti **permanenti** a livelli con prezzo crescente (×1,6 a livello): Vigore, Nocche dure, Mani svelte, Gambe allenate, Occhio attento, Borsa capiente (+% monete), Mente sveglia (+% esperienza), Rinascita (una volta a partita ti rialzi con metà salute). Si sommano ai potenziamenti del level up, che invece si azzerano a ogni partita.
+- **Rimborsa**: restituisce tutte le monete spese (serve un secondo tocco per confermare).
+- La Bottega si apre anche dal titolo. Da tastiera: frecce per spostarsi, Invio per comprare.
+- **Salvataggio** in `localStorage` (chiave `albaCremisi.salvataggio`): monete, livelli, partite giocate, record. Se la memoria non è disponibile o è piena il gioco continua e avvisa; un salvataggio danneggiato viene copiato in `albaCremisi.salvataggio.danneggiato` e si riparte da zero. Prezzi ed effetti in `js/config.js` (`shop`, `coin` di ogni nemico).
+
 ## Moduli (script classici, namespace globale `RG`)
 
 | File | Contenuto |
 |---|---|
 | `js/config.js` | Tutti i numeri da bilanciare: eroe, vampiro, spawn, zona |
+| `js/meta.js` | Progressi permanenti: monete in banca, bottega (acquisto, rimborso, prezzi), salvataggio con gestione degli errori. Non disegna nulla |
 | `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione della zona, collisioni. Non disegna nulla: emette `state.events` |
 | `js/input.js` | Tastiera, mouse e touch → comando `{ mx, my, attack, confirm }` |
 | `js/sprites.js` | Sprite in pixel art scritti come griglie di caratteri (eroe, vampiro, zombie, pipistrello, gemme), contorni automatici |

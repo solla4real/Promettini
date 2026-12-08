@@ -159,16 +159,18 @@
 
   // Statistiche dell'eroe: valori base del config più i potenziamenti presi.
   function heroStats(s) {
-    const H = C.hero, A = H.attack, u = s.upg;
+    // I bonus della bottega (s.perks) si sommano a quelli del level up.
+    const H = C.hero, A = H.attack, u = s.upg, pk = s.perks;
     const lv = (id) => u[id] || 0;
     const per = (id) => upgradeDef(id).per;
+    const bonus = (id) => lv(id) * per(id) + (pk[id] || 0);
     const st = {
-      maxHp: H.maxHp + lv('hp') * per('hp'),
-      damage: A.damage * (1 + lv('damage') * per('damage')),
-      cooldown: A.cooldown / (1 + lv('rate') * per('rate')),
-      range: A.range * (1 + lv('reach') * per('reach')),
-      speed: H.speed * (1 + lv('speed') * per('speed')),
-      magnet: C.xp.magnet * (1 + lv('magnet') * per('magnet')),
+      maxHp: H.maxHp + bonus('hp'),
+      damage: A.damage * (1 + bonus('damage')),
+      cooldown: A.cooldown / (1 + bonus('rate')),
+      range: A.range * (1 + bonus('reach')),
+      speed: H.speed * (1 + bonus('speed')),
+      magnet: C.xp.magnet * (1 + bonus('magnet')),
       regen: lv('regen') * per('regen'),
       armor: lv('armor') * per('armor'),
     };
@@ -197,7 +199,8 @@
     };
   }
 
-  function newGame(seed) {
+  // perks: bonus permanenti della bottega (RG.meta.perks), facoltativi.
+  function newGame(seed, perks) {
     seed = seed == null ? (Date.now() & 0xffffffff) : seed;
     const rng = mulberry32(seed);
     const zone = generateZone(rng, C.zones[0]);
@@ -209,6 +212,10 @@
       hero: makeHero(zone.spawn.x, zone.spawn.y),
       enemies: [], nextId: 1,
       gems: [],                   // gemme d'esperienza a terra {x,y,v,pull,vx,vy}
+      coinDrops: [],              // monete a terra, come le gemme
+      coins: 0,                   // monete raccolte in questa partita (vanno in banca alla morte)
+      perks: perks || {},
+      revives: (perks && perks.revive) || 0,
       spawnTimer: C.spawn.safeTime,
       wave: 0,                    // ondata in corso (parte da 1 al primo spawn)
       level: 1, xp: 0, xpNext: xpForLevel(1), pendingLevels: 0,
@@ -218,6 +225,7 @@
       events: [],                 // effetti per il renderer, svuotati da lui
     };
     heroStats(s);
+    s.hero.hp = s.hero.maxHp;
     return s;
   }
 
@@ -229,7 +237,8 @@
     updateHero(s, cmd, dt);
     updateWaves(s, dt);
     updateEnemies(s, dt);
-    updateGems(s, dt);
+    updatePickups(s, dt);
+    if (s.hero.hp <= 0 && s.revives > 0) revive(s);
     if (s.hero.hp > 0 && s.pendingLevels > 0) openLevelUp(s);
     if (s.hero.hp <= 0) {
       s.hero.hp = 0; s.hero.alive = false;
@@ -418,7 +427,9 @@
       if (list[i].hp > 0) continue;
       const e = list[i];
       s.kills++;
-      dropGem(s, e.x, e.y, C.enemies[e.type].xp);
+      const def = C.enemies[e.type];
+      dropGem(s, e.x, e.y, def.xp);
+      if (def.coin && s.rng() < def.coin.chance) dropCoin(s, e.x + 6, e.y + 2, def.coin.value);
       s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type });
       list.splice(i, 1);
     }
@@ -465,10 +476,31 @@
     s.gems.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
   }
 
-  function updateGems(s, dt) {
+  function dropCoin(s, x, y, v) {
+    if (s.coinDrops.length >= C.coins.maxOnGround) {
+      s.coinDrops[(s.rng() * s.coinDrops.length) | 0].v += v;
+      return;
+    }
+    s.coinDrops.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
+  }
+
+  function updatePickups(s, dt) {
+    attract(s, s.gems, dt, (g) => {
+      gainXp(s, g.v * (1 + (s.perks.xp || 0)));
+      s.events.push({ type: 'xp', x: g.x, y: g.y, v: g.v });
+    });
+    attract(s, s.coinDrops, dt, (c) => {
+      const v = c.v * (1 + (s.perks.coins || 0));
+      s.coins += v;
+      s.events.push({ type: 'coin', x: c.x, y: c.y, v });
+    });
+  }
+
+  // Oggetti a terra attirati dall'eroe quando entra nel raggio di raccolta.
+  function attract(s, list, dt, collect) {
     const h = s.hero, mag = h.st.magnet;
-    for (let i = s.gems.length - 1; i >= 0; i--) {
-      const g = s.gems[i];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const g = list[i];
       g.age += dt;
       const dx = h.x - g.x, dy = h.y - 10 - g.y;
       const d = Math.hypot(dx, dy) || 1;
@@ -479,9 +511,8 @@
       g.vx = dx / d * sp; g.vy = dy / d * sp;
       g.x += g.vx * dt; g.y += g.vy * dt;
       if (d < h.r + 8) {
-        s.gems.splice(i, 1);
-        gainXp(s, g.v);
-        s.events.push({ type: 'xp', x: g.x, y: g.y, v: g.v });
+        list.splice(i, 1);
+        collect(g);
       }
     }
   }
@@ -537,13 +568,28 @@
     if (s.pendingLevels > 0) { openLevelUp(s); return true; }
     s.mode = 'playing';
     // onda di respiro: respinge i nemici troppo vicini per ripartire tranquilli
-    const R = C.xp.levelUpPush;
+    breathPush(s, C.xp.levelUpPush);
+    return true;
+  }
+
+  function breathPush(s, R) {
+    const h = s.hero;
     for (const e of s.enemies) {
       const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy) || 1;
       if (d < R) { e.kx += dx / d * 420; e.ky += dy / d * 420; }
     }
     s.events.push({ type: 'push', x: h.x, y: h.y, r: R });
-    return true;
+  }
+
+  // Rinascita (bottega): una volta a partita l'eroe si rialza invece di cadere.
+  function revive(s) {
+    const h = s.hero;
+    s.revives--;
+    h.hp = Math.round(h.maxHp * C.reviveHp);
+    h.invuln = 2;
+    h.kx = h.ky = 0;
+    breathPush(s, C.xp.levelUpPush * 1.6);
+    s.events.push({ type: 'revive', x: h.x, y: h.y });
   }
 
   // dopo la morte dell'eroe i vampiri si raccolgono attorno a lui
@@ -558,5 +604,5 @@
     return s.mode === 'dead' && s.deadTime >= C.restartDelay;
   }
 
-  RG.sim = { newGame, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32 };
+  RG.sim = { newGame, heroStats, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32 };
 })(window.RG);

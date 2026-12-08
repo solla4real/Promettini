@@ -1,6 +1,6 @@
 // Input: tastiera, mouse e touch tradotti in un unico comando
-// { mx, my, attack, confirm, pick, nav, tap }. Il comando non dipende dal dispositivo.
-// pick, nav e tap servono per i menu (scelta del level up) e valgono una volta per pressione.
+// { mx, my, attack, confirm, pick, nav, navX, navY, tap }. Il comando non dipende dal dispositivo.
+// pick, nav, navX/navY e tap servono per i menu (level up, titolo, bottega) e valgono una volta per pressione.
 (function (RG) {
   'use strict';
 
@@ -10,6 +10,7 @@
     let confirm = false;
     let pick = 0;          // 1, 2 o 3 premuto sulla tastiera
     let nav = 0;           // -1 / +1 con le frecce o WASD
+    let navX = 0, navY = 0; // direzione dell'ultima freccia (menu a griglia)
     let tap = null;        // {x, y} in px CSS dell'ultimo clic o tocco
     const JOY_RADIUS = 56;                // px CSS
     const touch = {
@@ -17,6 +18,7 @@
       attackIds: new Set(),
     };
     let usingTouch = false;
+    let usedKeys = false;   // la tastiera è stata usata: nei menu si mostra il riquadro di selezione
 
     const MOVE = {
       ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0],
@@ -31,10 +33,11 @@
       if (!e.repeat) {
         const d = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3 }[e.code];
         if (d) pick = d;
-        if (MOVE[e.code]) nav = MOVE[e.code][0] + MOVE[e.code][1];
+        if (MOVE[e.code]) { nav = MOVE[e.code][0] + MOVE[e.code][1]; navX = MOVE[e.code][0]; navY = MOVE[e.code][1]; }
       }
       keys.add(e.code);
       usingTouch = false;
+      usedKeys = true;
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
     window.addEventListener('blur', () => { keys.clear(); mouseAttack = false; resetTouch(); });
@@ -49,6 +52,7 @@
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       confirm = true;
+      usedKeys = false;
       const p0 = local(e);
       tap = { x: p0.x, y: p0.y };
       if (e.pointerType === 'mouse') {
@@ -99,14 +103,14 @@
           if (d > 6) { const k = Math.min(1, d / JOY_RADIUS) / d; mx = touch.joyDX * k; my = touch.joyDY * k; }
         }
         const attack = mouseAttack || touch.attackIds.size > 0 || ATTACK_KEYS.some((k) => keys.has(k));
-        const out = { mx, my, attack, confirm, pick, nav, tap };
-        confirm = false; pick = 0; nav = 0; tap = null;
+        const out = { mx, my, attack, confirm, pick, nav, navX, navY, tap };
+        confirm = false; pick = 0; nav = 0; navX = navY = 0; tap = null;
         return out;
       },
       // Solo per il renderer: dove disegnare i comandi touch.
       view() {
         return {
-          usingTouch, joyRadius: JOY_RADIUS,
+          usingTouch, usedKeys, joyRadius: JOY_RADIUS,
           joy: touch.joyId !== null ? { x: touch.joyX, y: touch.joyY, dx: touch.joyDX, dy: touch.joyDY } : null,
           attackHeld: touch.attackIds.size > 0,
         };

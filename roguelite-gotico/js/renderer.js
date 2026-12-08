@@ -46,6 +46,7 @@
     let clock = 0;
     let banner = null;      // scritta grande al centro: { text, sub, t, life, color }
     let cards = [];         // rettangoli delle carte del level up, per il tocco
+    let buttons = [];       // pulsanti dei menu disegnati in questo fotogramma {id,x,y,w,h}
     let levelUpClock = 0;   // da quanto è aperta la scelta (per l'animazione)
 
     function resize() {
@@ -161,6 +162,15 @@
           case 'xp':
             for (let i = 0; i < 3; i++) particles.push(spark(ev.x, ev.y, gemColor(ev.v)));
             break;
+          case 'coin':
+            for (let i = 0; i < 4; i++) particles.push(spark(ev.x, ev.y, i % 2 ? COL.gold : '#fff6c8'));
+            break;
+          case 'revive':
+            banner = { text: 'RINASCITA!', sub: 'Il respiro ti rimette in piedi', t: 0, life: 2.4, color: COL.gold };
+            for (let i = 0; i < 30; i++) particles.push(spark(ev.x, ev.y - 20, COL.gold));
+            texts.push({ x: ev.x, y: ev.y - 52, text: 'ゴゴゴ', color: COL.gold, t: 0, life: 1.2 });
+            shake = Math.max(shake, 10);
+            break;
           case 'wave':
             if (ev.n > 1) {
               const sub = ev.special === 'swarm' ? 'Uno sciame di pipistrelli!'
@@ -201,7 +211,8 @@
     }
 
     // ---------- disegno ----------
-    function draw(state, view, overlay, dt) {
+    // ui: { screen: 'title'|'game'|'shop', selected, focus, meta, msg, refundArmed, lastRun }
+    function draw(state, view, ui, dt) {
       clock += dt;
       if (groundFor !== state.zone) { ground = buildGround(state.zone); groundFor = state.zone; particles.length = 0; texts.length = 0; }
       consumeEvents(state);
@@ -241,6 +252,7 @@
 
       // gemme d'esperienza a terra
       for (const g of state.gems) if (inView(g.x, g.y)) drawGem(g);
+      for (const c of state.coinDrops) if (inView(c.x, c.y)) drawCoin(c);
 
       // ombre a terra e sprite ordinati per profondità (y dei piedi)
       const list = [];
@@ -294,13 +306,16 @@
       drawTexts(dt);
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      buttons = [];
+      cards = [];
+      const focus = view.usedKeys ? ui.focus : null;   // il riquadro di selezione serve solo con la tastiera
+      if (ui.screen === 'title') { drawTitle(ui, focus); return; }
+      if (ui.screen === 'shop') { drawShop(ui, focus, dt); return; }
       drawHud(state);
       if (view.usingTouch || ('ontouchstart' in window)) drawTouch(view, state);
       drawBanner(dt);
-      if (overlay === 'title') drawTitle();
-      else if (state.mode === 'dead') drawDeath(state);
-      else if (state.mode === 'levelup') drawLevelUp(state, view.selected || 0, dt);
-      else cards = [];
+      if (state.mode === 'dead') drawDeath(state, ui);
+      else if (state.mode === 'levelup') drawLevelUp(state, ui.selected || 0, dt);
     }
 
     // ---------- personaggi ----------
@@ -368,6 +383,20 @@
       const fr = g.v >= 10 ? G.high : g.v >= 3 ? G.mid : G.low;
       const bob = g.pull ? 0 : (Math.floor(clock * 3 + g.x * 0.05) % 2) * 2;
       drawSprite(fr.img, g.x, g.y, 1, 2 + bob);
+    }
+
+    function drawCoin(c) {
+      const fr = sprites.coin[Math.floor(clock * 8 + c.x * 0.1) % 4];
+      const bob = c.pull ? 0 : (Math.floor(clock * 3 + c.y * 0.05) % 2) * 2;
+      drawSprite(fr.img, c.x, c.y, 1, 2 + bob);
+    }
+
+    // Moneta come icona dell'interfaccia, centrata in (x, y), alta circa `size` px.
+    function coinIcon(x, y, size, frame) {
+      const img = sprites.coin[frame || 0].img;
+      const k = Math.max(1, Math.round(size / img.height));
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, Math.round(x - img.width * k / 2), Math.round(y - img.height * k / 2), img.width * k, img.height * k);
     }
 
     function drawCorpse(p) {
@@ -654,6 +683,11 @@
       // tempo e nemici sconfitti
       panelText(fmtTime(state.time), cssW - pad, top + 8, 'right', 20, COL.gold);
       panelText(`🦇 ${state.kills}`, cssW - pad, top + 34, 'right', 17, '#f0e6ff');
+      const coins = String(Math.floor(state.coins));
+      ctx.font = `${Math.round(17 * FS)}px ${FONT}`;
+      panelText(coins, cssW - pad, top + 58, 'right', 17, COL.gold);
+      coinIcon(cssW - pad - ctx.measureText(coins).width - 12, top + 58, 14);
+      if (state.revives > 0) panelText('🕯', cssW - pad, top + 82, 'right', 15, COL.gold);
     }
 
     function drawBanner(dt) {
@@ -788,40 +822,185 @@
       ctx.fillRect(0, 0, cssW, cssH);
     }
 
-    function drawTitle() {
+    // ---------- pulsanti dei menu ----------
+    function button(id, label, x, y, w, h, opts) {
+      opts = opts || {};
+      buttons.push({ id, x, y, w, h });
+      const hot = opts.focus === id;
+      ctx.fillStyle = opts.fill || (hot ? 'rgba(70,42,98,0.97)' : 'rgba(30,20,46,0.95)');
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = hot ? COL.gold : (opts.border || '#6b5290');
+      ctx.lineWidth = hot ? 3 : 1.5;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      if (label) panelText(label, x + w / 2, y + h / 2 + 1, 'center', opts.size || 17, opts.color || '#fff8e0');
+    }
+
+    // Pulsante sotto un punto dello schermo (px CSS), o null.
+    function buttonAt(x, y) {
+      for (let i = buttons.length - 1; i >= 0; i--) {
+        const b = buttons[i];
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return b.id;
+      }
+      return null;
+    }
+
+    function drawTitle(ui, focus) {
       veil(0.7);
-      const big = Math.min(46, cssW / 11);
+      const big = Math.min(46, cssW / 11, cssH / 9);
       ctx.globalAlpha = 0.22;
-      panelText('ゴゴゴ', cssW * 0.15, cssH * 0.22, 'center', big * 1.4, '#b07cff');
+      panelText('ゴゴゴ', cssW * 0.15, cssH * 0.2, 'center', big * 1.4, '#b07cff');
       panelText('ゴゴゴ', cssW * 0.85, cssH * 0.72, 'center', big * 1.4, '#b07cff');
       ctx.globalAlpha = 1;
-      panelText('ALBA CREMISI', cssW / 2, cssH * 0.36, 'center', big, COL.gold);
-      panelText('prototipo — Borgo di campagna', cssW / 2, cssH * 0.36 + big * 0.95, 'center', Math.max(14, big * 0.4), '#cdb8f0');
+      const ty = cssH * 0.26;
+      panelText('ALBA CREMISI', cssW / 2, ty, 'center', big, COL.gold);
+      panelText('prototipo — Borgo di campagna', cssW / 2, ty + big * 0.95, 'center', Math.max(14, big * 0.4), '#cdb8f0');
       const touch = 'ontouchstart' in window;
       const help = touch
         ? ['Pollice sinistro: muoviti', 'Tieni premuto a destra: raffica di pugni']
         : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni'];
-      help.forEach((l, i) => panelText(l, cssW / 2, cssH * 0.55 + i * 24, 'center', 15, '#eee6ff'));
-      if (Math.floor(clock * 2) % 2 === 0)
-        panelText(touch ? 'Tocca per iniziare' : 'Premi Invio o clicca per iniziare', cssW / 2, cssH * 0.74, 'center', 17, '#fff');
+      const hy = ty + big * 0.95 + 40;
+      help.forEach((l, i) => panelText(l, cssW / 2, hy + i * 22, 'center', 15, '#eee6ff'));
+      // pulsanti
+      const bw = Math.min(200, (cssW - 48) / 2), bh = 48, gap = 16;
+      const by = Math.min(cssH - bh - 46, Math.max(hy + 64, cssH * 0.62));
+      const bx = (cssW - bw * 2 - gap) / 2;
+      button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
+      button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });
+      const d = ui.meta.data;
+      const line = d.runs ? `Monete: ${d.coins} · Record: ${fmtTime(d.bestTime)}` : `Monete: ${d.coins}`;
+      panelText(line, cssW / 2, by + bh + 24, 'center', 14, COL.gold);
     }
 
-    function drawDeath(state) {
+    function drawDeath(state, ui) {
       const k = Math.min(1, state.deadTime / 0.8);
       veil(0, `rgba(40,0,12,${0.62 * k})`);
       ctx.globalAlpha = k;
-      const big = Math.min(54, cssW / 8);
-      panelText('SEI CADUTO', cssW / 2, cssH * 0.34, 'center', big, '#ff4d66');
-      panelText(`Resistito: ${fmtTime(state.time)}`, cssW / 2, cssH * 0.34 + big, 'center', 18, '#f0e6ff');
-      panelText(`Nemici sconfitti: ${state.kills}`, cssW / 2, cssH * 0.34 + big + 26, 'center', 18, '#f0e6ff');
-      panelText(`Livello ${state.level} · Ondata ${Math.max(1, state.wave)}`, cssW / 2, cssH * 0.34 + big + 52, 'center', 18, '#9ff0ff');
+      const big = Math.min(54, cssW / 8, cssH / 7);
+      const y = cssH * 0.3;
+      panelText('SEI CADUTO', cssW / 2, y, 'center', big, '#ff4d66');
+      panelText(`Resistito: ${fmtTime(state.time)}`, cssW / 2, y + big, 'center', 18, '#f0e6ff');
+      panelText(`Nemici sconfitti: ${state.kills}`, cssW / 2, y + big + 26, 'center', 18, '#f0e6ff');
+      panelText(`Livello ${state.level} · Ondata ${Math.max(1, state.wave)}`, cssW / 2, y + big + 52, 'center', 18, '#9ff0ff');
+      const coins = `+${Math.floor(state.coins)} monete`;
+      ctx.font = `${Math.round(20 * FS)}px ${FONT}`;
+      panelText(coins, cssW / 2 + 12, y + big + 84, 'center', 20, COL.gold);
+      coinIcon(cssW / 2 - ctx.measureText(coins).width / 2 - 6, y + big + 84, 18, Math.floor(clock * 8) % 4);
       if (RG.sim.canRestart(state) && Math.floor(clock * 2) % 2 === 0) {
         const touch = 'ontouchstart' in window;
-        panelText(touch ? 'Tocca per ricominciare' : 'Premi Invio o clicca per ricominciare', cssW / 2, cssH * 0.7, 'center', 17, '#fff');
+        panelText(touch ? 'Tocca per andare alla bottega' : 'Premi Invio o clicca: bottega', cssW / 2, Math.min(cssH - 30, y + big + 130), 'center', 17, '#fff');
       }
       ctx.globalAlpha = 1;
     }
 
-    return { draw, resize, cardAt };
+    // ---------- bottega ----------
+    function fit(text, maxW) {
+      if (ctx.measureText(text).width <= maxW) return text;
+      while (text.length > 1 && ctx.measureText(text + '…').width > maxW) text = text.slice(0, -1);
+      return text + '…';
+    }
+
+    function drawShop(ui, focus, dt) {
+      veil(0, 'rgba(12,6,22,0.9)');
+      const m = ui.meta, d = m.data;
+      const pad = 14;
+      const big = Math.min(40, cssW / 11, cssH / 11);
+      let y = pad + big * 0.55;
+      panelText('BOTTEGA', cssW / 2, y, 'center', big, COL.gold);
+      y += big * 0.55 + 16;
+      // monete in banca
+      const total = String(d.coins);
+      ctx.font = `${Math.round(22 * FS)}px ${FONT}`;
+      panelText(total, cssW / 2 + 12, y, 'center', 22, COL.gold);
+      coinIcon(cssW / 2 - ctx.measureText(total).width / 2 - 8, y, 20, Math.floor(clock * 6) % 4);
+      y += 22;
+      const r = ui.lastRun;
+      const sub = r ? `Ultima partita: +${r.coins} monete · ${fmtTime(r.time)} · ${r.kills} nemici`
+        : 'Potenziamenti permanenti: valgono in ogni partita';
+      if (cssH >= 420) {        // su un telefono in orizzontale lo spazio serve alle voci
+        ctx.font = `${Math.round(13 * FS)}px ${FONT}`;
+        panelText(fit(sub, cssW - pad * 2), cssW / 2, y, 'center', 13, '#cdb8f0');
+        y += 18;
+      } else y += 4;
+
+      // griglia delle voci: si sceglie il numero di colonne che dà carte più comode
+      const ids = RG.CONFIG.shop.items.map((it) => it.id);
+      const footH = 44 + 40 + pad;
+      const gap = 10;
+      const availW = cssW - pad * 2, availH = cssH - y - footH;
+      let best = null;
+      for (let cols = 1; cols <= 4; cols++) {
+        const rows = Math.ceil(ids.length / cols);
+        const cw = Math.min(360, (availW - gap * (cols - 1)) / cols);
+        const ch = Math.min(100, (availH - gap * (rows - 1)) / rows);
+        if (cw < 160 && cols > 1) break;
+        // conta soprattutto la larghezza (i testi), l'altezza oltre 72 px serve poco;
+        // se nessuna disposizione ci sta comoda si prende quella con le carte più alte
+        const score = ch >= 56 ? cw * Math.min(ch, 72) : -1e6 + ch * 1000;
+        if (!best || score > best.score) best = { cols, rows, cw, ch, score };
+      }
+      const { cols, rows, cw } = best;
+      const ch = Math.max(44, best.ch);
+      const gx = (cssW - (cw * cols + gap * (cols - 1))) / 2;
+      const gy = y + Math.max(0, (availH - (ch * rows + gap * (rows - 1))) / 2);
+      ids.forEach((id, i) => {
+        const c = RG.meta.describe(m, id);
+        const x = gx + (i % cols) * (cw + gap), yy = gy + Math.floor(i / cols) * (ch + gap);
+        button('buy:' + id, null, x, yy, cw, ch, {
+          focus,
+          fill: c.maxed ? 'rgba(26,36,40,0.95)' : undefined,
+          border: c.maxed ? '#3f6a6e' : c.afford ? COL.goldDeep : '#4d3d66',
+        });
+        const ic = Math.min(40, ch - 22, cw * 0.16);
+        ctx.globalAlpha = c.maxed || c.afford ? 1 : 0.55;
+        drawIcon(c.icon, x + 10 + ic / 2, yy + ch / 2, ic);
+        ctx.globalAlpha = 1;
+        const tx = x + ic + 20, tw = cw - ic - 30;
+        // nome in alto, prezzo in basso a destra accanto alle tacche dei livelli
+        ctx.font = `${Math.round(16 * FS)}px ${FONT}`;
+        panelText(fit(c.name, tw), tx, yy + ch * (ch >= 72 ? 0.2 : 0.24), 'left', 16, COL.gold);
+        const priceTxt = c.maxed ? 'MAX' : String(c.price);
+        const priceW = ctx.measureText(priceTxt).width + (c.maxed ? 0 : 18);
+        const py = yy + ch - 13;
+        panelText(priceTxt, x + cw - 10, py + 2, 'right', 16, c.maxed ? '#7fe3c8' : c.afford ? '#fff3c4' : '#ff7a8a');
+        if (!c.maxed) coinIcon(x + cw - 10 - priceW + 7, py + 2, 13);
+        // effetto
+        ctx.font = `${Math.round(13 * FS)}px ${FONT}`;
+        let lines = [fit(c.desc, tw)];
+        if (ch >= 72 && ctx.measureText(c.desc).width > tw) {
+          const w = wrap(c.desc, tw);
+          lines = [w[0], fit(w.slice(1).join(' '), tw)];
+        }
+        lines.forEach((l, j) => panelText(l, tx, yy + ch * (lines.length > 1 ? 0.42 : 0.5) + j * 15, 'left', 13, '#eee6ff'));
+        // livelli come tacche
+        const pw = Math.min(16, (tw - priceW - 12) / c.max - 4), ph = 6;
+        for (let j = 0; j < c.max; j++) {
+          ctx.fillStyle = j < c.level ? COL.gold : 'rgba(255,255,255,0.14)';
+          ctx.fillRect(Math.round(tx + j * (pw + 4)), Math.round(py - 1), Math.round(pw), ph);
+        }
+      });
+
+      // avviso e pulsanti in basso
+      const by = cssH - pad - 44;
+      if (ui.msg) {
+        const a = ui.msg.t < 2.6 ? 1 : Math.max(0, (3.2 - ui.msg.t) / 0.6);
+        ctx.globalAlpha = a;
+        ctx.font = `${Math.round(15 * FS)}px ${FONT}`;
+        panelText(fit(ui.msg.text, cssW - pad * 2), cssW / 2, by - 16, 'center', 15, ui.msg.color);
+        ctx.globalAlpha = 1;
+      }
+      const bw = Math.min(230, (cssW - pad * 2 - 12) / 2);
+      const bx = (cssW - bw * 2 - 12) / 2;
+      const back = RG.meta.spent(m);
+      const armed = ui.refundArmed > 0;
+      button('refund', armed ? 'Confermi?' : `Rimborsa (${back})`, bx, by, bw, 44, {
+        focus, size: 16, color: armed ? '#ffd56b' : back ? '#f0e6ff' : '#7d6c99',
+        fill: armed ? 'rgba(110,30,40,0.95)' : undefined,
+      });
+      button('play', '▶ Nuova partita', bx + bw + 12, by, bw, 44, {
+        focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep,
+      });
+    }
+
+    return { draw, resize, cardAt, buttonAt, buttons: () => buttons.slice() };
   };
 })(window.RG);
