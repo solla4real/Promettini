@@ -29,6 +29,13 @@
     screen = 'game';
   }
 
+  // Dopo la morte si torna al menu principale (in futuro: scelta del personaggio).
+  function toTitle() {
+    screen = 'title';
+    focus = 'play';
+    shopOpen = 0;
+  }
+
   function openShop() {
     screen = 'shop';
     focus = 'play';
@@ -41,7 +48,7 @@
   function activate(id) {
     if (!id) return;
     if (id === 'play') { newRun(); return; }
-    if (id === 'shop') { lastRun = null; openShop(); return; }
+    if (id === 'shop') { openShop(); return; }
     if (id === 'refund') {
       if (RG.meta.spent(meta) === 0) { say('Non c\'è niente da rimborsare'); return; }
       if (refundArmed <= 0) { refundArmed = 3; say('Tocca di nuovo per rimborsare tutto', '#ffd56b'); return; }
@@ -95,7 +102,9 @@
     refundArmed = Math.max(0, refundArmed - dt);
 
     if (screen === 'title') {
-      menuInput(cmd);
+      shopOpen += dt;
+      // breve attesa: il tocco che chiude la schermata di morte non avvia niente
+      if (shopOpen > 0.3) menuInput(cmd);
     } else if (screen === 'shop') {
       shopOpen += dt;
       // breve attesa: il tocco che chiude la schermata di morte non compra niente
@@ -109,7 +118,7 @@
         lastRun = { coins, time: state.time, kills: state.kills };
       }
       RG.sim.step(state, cmd, dt);
-      if (cmd.confirm && RG.sim.canRestart(state)) openShop();
+      if (cmd.confirm && RG.sim.canRestart(state)) toTitle();
     } else if (state.mode === 'levelup') {
       // tempo fermo: si sceglie un potenziamento. Breve attesa all'apertura
       // così un pugno dato un attimo prima non sceglie per sbaglio.

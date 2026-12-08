@@ -867,6 +867,7 @@
       button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
       button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });
       const d = ui.meta.data;
+      if (ui.lastRun) panelText(`Ultima partita: +${ui.lastRun.coins} monete · ${fmtTime(ui.lastRun.time)}`, cssW / 2, by - 22, 'center', 14, '#cdb8f0');
       const line = d.runs ? `Monete: ${d.coins} · Record: ${fmtTime(d.bestTime)}` : `Monete: ${d.coins}`;
       panelText(line, cssW / 2, by + bh + 24, 'center', 14, COL.gold);
     }
@@ -887,7 +888,7 @@
       coinIcon(cssW / 2 - ctx.measureText(coins).width / 2 - 6, y + big + 84, 18, Math.floor(clock * 8) % 4);
       if (RG.sim.canRestart(state) && Math.floor(clock * 2) % 2 === 0) {
         const touch = 'ontouchstart' in window;
-        panelText(touch ? 'Tocca per andare alla bottega' : 'Premi Invio o clicca: bottega', cssW / 2, Math.min(cssH - 30, y + big + 130), 'center', 17, '#fff');
+        panelText(touch ? 'Tocca per tornare al menu' : 'Premi Invio o clicca per tornare al menu', cssW / 2, Math.min(cssH - 30, y + big + 130), 'center', 17, '#fff');
       }
       ctx.globalAlpha = 1;
     }

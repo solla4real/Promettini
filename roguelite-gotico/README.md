@@ -16,9 +16,9 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 ## Passo 3: monete e bottega
 
 - I nemici possono lasciare **monete** (vampiri 35% da 1, zombie 50% da 2, pipistrelli 15% da 1), attirate come le gemme. Contatore in alto a destra.
-- Alla morte le monete vanno in banca e si apre la **Bottega**: 8 potenziamenti **permanenti** a livelli con prezzo crescente (×1,6 a livello): Vigore, Nocche dure, Mani svelte, Gambe allenate, Occhio attento, Borsa capiente (+% monete), Mente sveglia (+% esperienza), Rinascita (una volta a partita ti rialzi con metà salute). Si sommano ai potenziamenti del level up, che invece si azzerano a ogni partita.
+- Alla morte le monete vanno in banca e si torna al **menu principale** (lì in futuro si sceglierà il personaggio). Dal menu si apre la **Bottega**: 8 potenziamenti **permanenti** a livelli con prezzo crescente (×1,6 a livello): Vigore, Nocche dure, Mani svelte, Gambe allenate, Occhio attento, Borsa capiente (+% monete), Mente sveglia (+% esperienza), Rinascita (una volta a partita ti rialzi con metà salute). Si sommano ai potenziamenti del level up, che invece si azzerano a ogni partita.
 - **Rimborsa**: restituisce tutte le monete spese (serve un secondo tocco per confermare).
-- La Bottega si apre anche dal titolo. Da tastiera: frecce per spostarsi, Invio per comprare.
+- Da tastiera: frecce per spostarsi, Invio per comprare.
 - **Salvataggio** in `localStorage` (chiave `albaCremisi.salvataggio`): monete, livelli, partite giocate, record. Se la memoria non è disponibile o è piena il gioco continua e avvisa; un salvataggio danneggiato viene copiato in `albaCremisi.salvataggio.danneggiato` e si riparte da zero. Prezzi ed effetti in `js/config.js` (`shop`, `coin` di ogni nemico).
 
 ## Moduli (script classici, namespace globale `RG`)
