@@ -487,7 +487,7 @@
     // monete: quattro fotogrammi che girano
     out.coin = COIN.map((rows) => {
       const w = Math.max(...rows.map((r) => r.length));
-      const pb = new PB(w + 2, rows.length + 2);
+      const pb = new PB(w + 2, rows.length + 2, RES);   // stessa densità delle gemme
       pb.grid(rows, COIN_PAL, 1, 1);
       pb.outline(OUTLINE);
       return pair(pb);
