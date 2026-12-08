@@ -8,7 +8,7 @@ RG.CONFIG = {
   world: { w: 2400, h: 2400 },
 
   hero: {
-    name: 'Edmund Ashford',  // nome in bozza
+    name: 'Julius GoldSun',
     radius: 14,
     speed: 160,              // px/s
     maxHp: 100,

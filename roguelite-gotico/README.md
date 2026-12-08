@@ -30,7 +30,7 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 | `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione della zona, collisioni. Non disegna nulla: emette `state.events` |
 | `js/input.js` | Tastiera, mouse e touch → comando `{ mx, my, attack, confirm }` |
 | `js/pixelart.js` | Motore per pixel art dal codice: arti a capsula con luce e ombra, poligoni, griglie a mano, contorni |
-| `js/sprites.js` | Personaggi a scheletro: Edmund (fermo, corsa, pugno ×2, colpito, sconfitta, mossa speciale), vampiro, zombie, pipistrello, gemme |
+| `js/sprites.js` | Personaggi a scheletro: Julius GoldSun (fermo, corsa, pugno ×2, colpito, sconfitta, mossa speciale), vampiro, zombie, pipistrello, gemme |
 | `js/tiles.js` | Scenario in pixel art: terreno, strade, campi, case a graticcio, alberi, rovine, archi, recinti, lampioni |
 | `js/renderer.js` | Disegno su canvas: il mondo su un canvas piccolo ingrandito a pixel netti, poi effetti, HUD e schermate a piena risoluzione |
 | `js/main.js` | Ciclo a passo fisso 60/s e `requestAnimationFrame` |
