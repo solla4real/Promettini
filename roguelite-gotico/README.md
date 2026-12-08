@@ -20,7 +20,9 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 | `js/config.js` | Tutti i numeri da bilanciare: eroe, vampiro, spawn, zona |
 | `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione della zona, collisioni. Non disegna nulla: emette `state.events` |
 | `js/input.js` | Tastiera, mouse e touch → comando `{ mx, my, attack, confirm }` |
-| `js/sprites.js` | Sprite in pixel art scritti come griglie di caratteri (eroe, vampiro, zombie, pipistrello, gemme), contorni automatici |
+| `js/pixelart.js` | Motore per pixel art dal codice: arti a capsula con luce e ombra, poligoni, griglie a mano, contorni |
+| `js/sprites.js` | Personaggi a scheletro: Edmund (fermo, corsa, pugno ×2, colpito, sconfitta, mossa speciale), vampiro, zombie, pipistrello, gemme |
+| `js/tiles.js` | Scenario in pixel art: terreno, strade, campi, case a graticcio, alberi, rovine, archi, recinti, lampioni |
 | `js/renderer.js` | Disegno su canvas: il mondo su un canvas piccolo ingrandito a pixel netti, poi effetti, HUD e schermate a piena risoluzione |
 | `js/main.js` | Ciclo a passo fisso 60/s e `requestAnimationFrame` |
 
@@ -33,4 +35,4 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
 ## Stile grafico
 
-Pixel art: 1 pixel degli sprite = 2 pixel del mondo, circa 280 pixel di gioco sul lato corto dello schermo. Personaggi originali (nessun personaggio di opere esistenti). Testi col carattere VT323 di Google Fonts; senza rete si usa un monospaziato.
+Pixel art generata dal codice: 1 pixel = 1,5 pixel del mondo, circa 380 pixel di gioco sul lato corto dello schermo. I personaggi sono manichini a ossa: ogni fotogramma è una posa (angoli di braccia, gambe e busto), e gli arti vengono disegnati con luce dall'alto a sinistra e contorno scuro. Per aggiungere un fotogramma basta aggiungere una posa in `js/sprites.js`. Personaggi originali (nessun personaggio di opere esistenti). Testi col carattere VT323 di Google Fonts; senza rete si usa un monospaziato.
