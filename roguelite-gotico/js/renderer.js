@@ -1130,7 +1130,8 @@
       help.forEach((l, i) => panelText(l, cssW / 2, hy + i * 22, 'center', 15, '#eee6ff'));
       // pulsanti
       const bw = Math.min(200, (cssW - 48) / 2), bh = 48, gap = 16;
-      const by = Math.min(cssH - bh - 46, Math.max(hy + 64, cssH * 0.62));
+      const tests = RG.CONFIG.testButtons;
+      const by = Math.min(cssH - bh - (tests ? 110 : 46), Math.max(hy + 64, cssH * 0.62));
       const bx = (cssW - bw * 2 - gap) / 2;
       button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
       button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });
@@ -1138,6 +1139,12 @@
       if (ui.lastRun) panelText(`Ultima partita: +${ui.lastRun.coins} monete · ${fmtTime(ui.lastRun.time)}`, cssW / 2, by - 22, 'center', 14, '#cdb8f0');
       const line = d.runs ? `Monete: ${d.coins} · Record: ${fmtTime(d.bestTime)}` : `Monete: ${d.coins}`;
       panelText(line, cssW / 2, by + bh + 24, 'center', 14, COL.gold);
+      if (tests) {
+        // pulsanti di prova (RG.CONFIG.testButtons): si tolgono mettendolo a false
+        const ty2 = by + bh + 46;
+        button('test:boss', 'Prova boss', bx, ty2, bw, 40, { focus, size: 15, color: '#ffb0b8', border: '#8e1129' });
+        button('test:zona2', 'Zona 2', bx + bw + gap, ty2, bw, 40, { focus, size: 15, color: '#cdb8f0' });
+      }
     }
 
     function drawDeath(state, ui) {

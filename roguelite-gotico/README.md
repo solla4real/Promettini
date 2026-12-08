@@ -35,7 +35,7 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - Nuovi nemici: **Mastino** (velocissimo, arriva in branco al posto dello sciame di pipistrelli) e **Maggiordomo** (vampiro élite che resta a distanza e lancia coltelli: prima del lancio un lampo bianco e il braccio alzato). Nella villa l'accerchiamento lo fanno i vampiri. Entrando in una zona nuova il numero di nemici riparte dal 30% e torna pieno in 45 s.
 - I nemici ora **aggirano muri e case** con un campo di percorso (una ricerca in ampiezza su celle di 40 px dall'eroe, ricalcolata 5 volte al secondo) invece di inseguire in linea retta.
 - Il salvataggio ricorda anche la zona migliore raggiunta e i boss battuti (`bestZone`, `bossKills`), per le imprese future.
-- **Prove rapide**: `index.html#boss` parte 4 secondi prima del boss con 14 livelli presi a caso; `index.html#zona2` parte direttamente nella Magione. Servono solo per i test.
+- **Prove rapide**: i pulsanti "Prova boss" e "Zona 2" nel menu principale (si tolgono con `testButtons: false` in `js/config.js`), oppure `index.html#boss` parte 4 secondi prima del boss con 14 livelli presi a caso; `index.html#zona2` parte direttamente nella Magione. Servono solo per i test.
 
 ### Numeri del boss proposti (in `js/config.js`, `bosses.baron`)
 

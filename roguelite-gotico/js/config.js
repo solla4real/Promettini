@@ -234,4 +234,5 @@ RG.CONFIG = {
   reviveHp: 0.5,              // la rinascita riporta a questa frazione della salute
   restartDelay: 1.3,          // secondi prima di poter ripartire dopo la morte
   levelUpDelay: 0.35,         // secondi prima che la scelta del level up accetti input
+  testButtons: true,          // pulsanti "Prova boss" e "Zona 2" nel menu principale (solo per i test)
 };

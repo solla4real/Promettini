@@ -27,8 +27,9 @@
   // con 14 livelli) e index.html#zona2 (direttamente nella Magione).
   const testStart = { '#boss': 'boss', '#zona2': 'zona2' }[location.hash] || null;
 
-  function newRun() {
-    state = RG.sim.newGame(null, RG.meta.perks(meta), testStart ? { start: testStart } : null);   // nuova zona generata a caso
+  function newRun(start) {
+    start = start || testStart;
+    state = RG.sim.newGame(null, RG.meta.perks(meta), start ? { start } : null);   // nuova zona generata a caso
     acc = 0;
     screen = 'game';
   }
@@ -52,6 +53,8 @@
   function activate(id) {
     if (!id) return;
     if (id === 'play') { newRun(); return; }
+    if (id === 'test:boss') { newRun('boss'); return; }
+    if (id === 'test:zona2') { newRun('zona2'); return; }
     if (id === 'shop') { openShop(); return; }
     if (id === 'refund') {
       if (RG.meta.spent(meta) === 0) { say('Non c\'è niente da rimborsare'); return; }
