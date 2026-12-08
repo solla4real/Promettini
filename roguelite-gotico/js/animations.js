@@ -39,4 +39,31 @@ RG.ANIMATIONS = {
       defeat: { frames: 6, fps: 10, loop: false, lock: true, interruptBy: [], hold: true, landFrame: 3 },
     },
   },
+
+  // Boss della zona 1 (Lord Silas Thorne, nome provvisorio). Finché in
+  // assets/sprites/baron/ non ci sono TUTTI i PNG elencati qui, il gioco usa lo
+  // sprite provvisorio disegnato dal codice. Numero di fotogrammi e tempi
+  // presi dal foglio di riferimento di andrea.
+  // Le animazioni d'attacco non vanno a tempo fisso: si allungano o accorciano
+  // per stare nel preavviso deciso in js/config.js. Fino a impactFrame è il
+  // preavviso, impactFrame è l'istante del colpo, il resto è il recupero.
+  baron: {
+    path: 'assets/sprites/baron/',
+    frameW: 192, frameH: 192,
+    pivot: { x: 96, y: 180 },
+    anims: {
+      idle:   { frames: 10, fps: 8,  loop: true },
+      // corsa mentre insegue l'eroe
+      run:    { frames: 10, fps: 12, loop: true },
+      // pugno con fendente: carica, colpo (impatto), scia del fendente, recupero
+      punch:  { frames: 13, impactFrame: 9 },
+      // lancio dei coltelli: il coltello parte su impactFrame
+      throw:  { frames: 9,  impactFrame: 5 },
+      // evocazione: mano alzata, il portale si apre su impactFrame
+      summon: { frames: 5,  impactFrame: 4 },
+      // carica: si concentra (aura), poi lo scatto parte su impactFrame;
+      // durante lo scatto restano gli ultimi fotogrammi. La usa anche la corona di sangue.
+      charge: { frames: 8,  impactFrame: 6 },
+    },
+  },
 };

@@ -26,8 +26,9 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - A **5:00** (fine dell'ondata 10) le ondate si fermano, i nemici si dissolvono nella nebbia e arriva **Lord Silas Thorne, il Barone dell'Abbazia** (nome provvisorio). In alto compare la sua barra della salute, con una tacca a metà; una freccia ai bordi dello schermo indica dov'è quando è fuori vista.
 - Attacchi, tutti annunciati prima di colpire:
   - **Scatto d'ombra**: si accovaccia e una striscia rossa a terra mostra dove passerà; poi scatta in linea retta. Se sbatte contro un muro si ferma.
-  - **Ventaglio di sangue**: alza la mano, linee tratteggiate mostrano le traiettorie, poi lancia 5 dardi.
-  - **Stormo**: apre il mantello ed evoca 6 pipistrelli (al massimo ogni 11 s).
+  - **Fendente**: se Julius è vicino, carica il pugno e uno spicchio rosso a terra mostra dove colpirà; poi sferra un colpo a ventaglio davanti a sé (18 danni).
+  - **Ventaglio di coltelli**: alza la mano, linee tratteggiate mostrano le traiettorie, poi lancia 5 coltelli.
+  - **Evocazione**: apre un portale viola davanti a sé da cui escono 4 zombie (6 in seconda fase), al massimo ogni 12 s.
   - **Corona di sangue** (solo seconda fase): un cerchio rosso si allarga a terra, poi un anello di 18 dardi.
 - Sotto metà salute **si infuria**: urla respingendo l'eroe, scatta due volte di fila, lancia due ventagli da 7 dardi e aggiunge la corona. Durante l'entrata in scena e l'urlo è invulnerabile (i pugni fanno "—").
 - Sconfitto, lascia gemme e monete, cura il 30% della salute e apre un **passaggio di luce**: entrandoci si passa alla **zona 2, La Magione**, con livelli, potenziamenti e salute che restano. Le gemme rimaste a terra vengono raccolte.
@@ -36,6 +37,12 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - I nemici ora **aggirano muri e case** con un campo di percorso (una ricerca in ampiezza su celle di 40 px dall'eroe, ricalcolata 5 volte al secondo) invece di inseguire in linea retta.
 - Il salvataggio ricorda anche la zona migliore raggiunta e i boss battuti (`bestZone`, `bossKills`), per le imprese future.
 - **Prove rapide**: i pulsanti "Prova boss" e "Zona 2" nel menu principale (si tolgono con `testButtons: false` in `js/config.js`), oppure `index.html#boss` parte 4 secondi prima del boss con 14 livelli presi a caso; `index.html#zona2` parte direttamente nella Magione. Servono solo per i test.
+
+### Grafica del boss
+
+- I fotogrammi vengono dal foglio di andrea, ritagliati e **ricolorati** per non copiare l'originale: cappotto e mantello cremisi e nero, rifiniture argento al posto dell'oro, capelli bianco-argento; il fendente e l'aura della carica sono rosso sangue.
+- Un PNG per fotogramma in `assets/sprites/baron/` (`<mossa>_<n>.png`, 192×192, piedi al pixel 96,180, guarda a destra), più `knife.png` per i coltelli. Configurazione in `js/animations.js` (voce `baron`).
+- Mosse collegate agli attacchi: fermo (10), corsa (10), pugno → fendente (13, impatto al 9), lancio → coltelli (9, impatto al 5), evocazione → zombie ed entrata in scena (5), carica → scatto, corona e urlo (8). Per cambiare un fotogramma basta sostituire il PNG con lo stesso nome; se ne manca uno il gioco usa il boss disegnato dal codice.
 
 ### Numeri del boss proposti (in `js/config.js`, `bosses.baron`)
 

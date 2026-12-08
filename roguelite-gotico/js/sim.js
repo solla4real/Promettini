@@ -843,7 +843,7 @@
       id, def, x, y, r: def.radius, hp: def.hp, maxHp: def.hp, kx: 0, ky: 0,
       state: 'intro', t: def.intro, phase: 1, facing: x < h.x ? 1 : -1, flash: 0,
       bag: [], attack: null, aimX: 0, aimY: 1, chain: 0, volleys: 0, dashLeft: 0, dashHit: false,
-      summonCd: 4, contactCd: 0, walkTime: 0, castT: 0,
+      summonCd: 4, slashCd: 0, contactCd: 0, walkTime: 0, castT: 0, moving: false,
     };
     for (const e of s.enemies) e.banish = C.bossCalmDown * (0.3 + s.rng() * 0.7);
     s.shots.length = 0;
@@ -877,6 +877,7 @@
     b.flash = Math.max(0, b.flash - dt);
     b.contactCd = Math.max(0, b.contactCd - dt);
     b.summonCd = Math.max(0, b.summonCd - dt);
+    b.slashCd = Math.max(0, b.slashCd - dt);
     b.walkTime += dt;
     const dx = h.x - b.x, dy = h.y - b.y, dist = Math.hypot(dx, dy) || 1;
     if (b.state !== 'dash' && Math.abs(dx) > 4) b.facing = dx > 0 ? 1 : -1;
@@ -908,6 +909,12 @@
         const [ux, uy] = chaseDir(s, b, dx, dy, dist);
         const sp = p2 ? D.speedPhase2 : D.speed;
         if (dist > b.r + h.r + 4) { moveX = ux * sp; moveY = uy * sp; }
+        // eroe a portata: pugno con fendente, prima degli altri attacchi
+        if (dist < D.slash.trigger && b.slashCd <= 0 && b.t < (p2 ? 0.9 : 1.4)) {
+          b.chain = 0; b.volleys = 0;
+          bossWindup(s, b, 'slash', p2 ? D.slash.windupPhase2 : D.slash.windup);
+          break;
+        }
         if (b.t <= 0) {
           const a = nextBossAttack(s, b);
           const w = a === 'dash' ? (p2 ? D.dash.windupPhase2 : D.dash.windup) : D[a].windup;
@@ -937,7 +944,7 @@
         if (b.dashLeft <= 0 || stuck) {
           if (stuck) s.events.push({ type: 'bossCrash', x: b.x + b.aimX * b.r, y: b.y + b.aimY * b.r });
           if (b.chain > 0) { b.chain--; bossWindup(s, b, 'dash', D.dash.chainWindup); }
-          else { b.state = 'recover'; b.t = 0.55; }
+          else { b.state = 'recover'; b.t = b.tMax = 0.55; }
         }
         break;
       }
@@ -953,6 +960,7 @@
         break;
     }
     if (b.state === 'dead') return;
+    b.moving = Math.abs(moveX) + Math.abs(moveY) > 1;
     if (b.state !== 'dash') {
       b.x += (moveX + b.kx) * dt; b.y += (moveY + b.ky) * dt;
       pushOutOfObstacles(b, s.zone);
@@ -973,6 +981,15 @@
     const D = b.def, p2 = b.phase === 2;
     const ox = b.x + b.facing * 14, oy = b.y - 50;
     switch (b.attack) {
+      case 'slash': {
+        const S = D.slash, h = s.hero;
+        const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
+        if (d - h.r <= S.range && (dx * b.aimX + dy * b.aimY) / d >= Math.cos(S.halfArc))
+          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * 1.4);
+        b.slashCd = S.cooldown;
+        s.events.push({ type: 'bossCast', attack: 'slash', x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+        break;
+      }
       case 'dash':
         b.state = 'dash'; b.dashLeft = b.dashLen; b.dashHit = false;
         s.events.push({ type: 'bossDash', x: b.x, y: b.y, ax: b.aimX, ay: b.aimY });
@@ -980,7 +997,7 @@
       case 'fan': {
         const F = D.fan, n = p2 ? F.countPhase2 : F.count;
         const a0 = Math.atan2(b.aimY, b.aimX);
-        for (let i = 0; i < n; i++) fireShotDir(s, ox, oy, a0 + (i / (n - 1) - 0.5) * F.spread, F.speed, F.damage, F.radius, 'blood');
+        for (let i = 0; i < n; i++) fireShotDir(s, ox, oy, a0 + (i / (n - 1) - 0.5) * F.spread, F.speed, F.damage, F.radius, 'bossKnife');
         s.events.push({ type: 'bossCast', attack: 'fan', x: ox, y: oy });
         break;
       }
@@ -993,16 +1010,18 @@
       case 'summon': {
         const M = D.summon, n = p2 ? M.countPhase2 : M.count;
         const hpMult = waveParams(Math.max(1, s.wave), s.zone.def).hpMult;
+        // il portale si apre tra il boss e l'eroe
+        const px = b.x + b.aimX * 90, py = b.y + b.aimY * 70;
         for (let i = 0; i < n; i++) {
           const a = i / n * Math.PI * 2;
-          spawnAt(s, 'bat', b.x + Math.cos(a) * 50, b.y - 10 + Math.sin(a) * 40, hpMult);
+          spawnAt(s, M.type || 'bat', px + Math.cos(a) * 34, py + Math.sin(a) * 24, hpMult);
         }
         b.summonCd = M.cooldown;
-        s.events.push({ type: 'bossCast', attack: 'summon', x: b.x, y: b.y - 40 });
+        s.events.push({ type: 'bossCast', attack: 'summon', x: px, y: py });
         break;
       }
     }
-    b.state = 'recover'; b.t = b.attack === 'fan' && b.volleys > 0 ? 0.25 : 0.6;
+    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : 0.6;
   }
 
   function bossDefeated(s, b) {

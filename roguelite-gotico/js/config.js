@@ -192,10 +192,12 @@ RG.CONFIG = {
       gap: [1.3, 2.0], gapPhase2: [0.8, 1.3],   // inseguimento tra un attacco e l'altro
       // Scatto d'ombra: una linea rossa a terra mostra dove passerà
       dash: { windup: 0.8, windupPhase2: 0.6, chainWindup: 0.42, speed: 760, length: 420, damage: 20, chainPhase2: 2 },
-      // Ventaglio di sangue: dardi a ventaglio verso l'eroe
+      // Ventaglio di coltelli: lanciati a ventaglio verso l'eroe
       fan: { windup: 0.65, count: 5, countPhase2: 7, spread: 0.9, speed: 230, damage: 10, radius: 7, volleysPhase2: 2 },
-      // Stormo: evoca pipistrelli dal mantello
-      summon: { windup: 0.85, count: 6, countPhase2: 8, cooldown: 11 },
+      // Evocazione: apre un portale e ne escono zombie
+      summon: { windup: 0.85, type: 'zombie', count: 4, countPhase2: 6, cooldown: 12 },
+      // Pugno con fendente: se l'eroe è vicino, un arco rosso a terra mostra dove colpirà
+      slash: { windup: 0.6, windupPhase2: 0.45, trigger: 120, range: 115, halfArc: 1.15, damage: 18, cooldown: 2.5 },
       // Corona di sangue (solo fase 2): cerchio a terra, poi un anello di dardi
       nova: { windup: 1.0, count: 18, speed: 165, damage: 10, radius: 7 },
       drop: { gems: 14, gemValue: 6, coins: 12, coinValue: 4, heal: 0.3 },

@@ -54,6 +54,11 @@
     const JDEF = RG.ANIMATIONS.julius;
     const juliusSet = RG.loadAnimSet(JDEF);
     const anim = RG.createAnimator(JDEF);
+    // boss: fotogrammi da assets/sprites/baron/ (se ci sono tutti), altrimenti sprite provvisorio
+    const BDEF = RG.ANIMATIONS.baron;
+    const baronSet = RG.loadAnimSet(BDEF);
+    const knifeImg = new Image();
+    knifeImg.src = BDEF.path + 'knife.png';
     let heroRef = null;            // l'eroe della partita in corso, per gli eventi dell'animazione
     let defeatDoneAt = -1;         // quando è finita l'animazione di sconfitta (per la scritta)
     let gameRef = null;
@@ -174,7 +179,7 @@
             particles.push({ kind: 'glint', x: ev.x, y: ev.y, t: 0, life: 0.3 });
             break;
           case 'shotGone':
-            for (let i = 0; i < (ev.hit ? 8 : 4); i++) particles.push(spark(ev.x, ev.y, ev.kind === 'knife' ? '#d8d4e4' : COL.blood));
+            for (let i = 0; i < (ev.hit ? 8 : 4); i++) particles.push(spark(ev.x, ev.y, ev.kind === 'blood' ? COL.blood : '#d8d4e4'));
             break;
           case 'bossIntro':
             banner = { text: ev.name.toUpperCase(), sub: ev.title, t: 0, life: 3.2, color: '#ff4d66', boss: true };
@@ -194,7 +199,13 @@
             shake = Math.max(shake, 7);
             break;
           case 'bossCast':
-            if (ev.attack === 'summon') for (let i = 0; i < 16; i++) particles.push(bat(ev.x, ev.y));
+            if (ev.attack === 'summon') {
+              particles.push({ kind: 'portal', x: ev.x, y: ev.y, t: 0, life: 1.6 });
+              for (let i = 0; i < 16; i++) particles.push(mist(ev.x, ev.y - 10));
+            } else if (ev.attack === 'slash') {
+              particles.push({ kind: 'slash', x: ev.x, y: ev.y, ax: ev.ax, ay: ev.ay, t: 0, life: 0.25 });
+              for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y, COL.blood));
+            }
             else for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y, COL.blood));
             shake = Math.max(shake, ev.attack === 'nova' ? 6 : 2);
             break;
@@ -495,6 +506,7 @@
     // Il fotogramma del boss si sceglie da stato e tempo. Per usare fotogrammi
     // disegnati a mano basterà sostituire bossFrame (stessi nomi delle pose).
     function bossFrame(b) {
+      if (baronSet.ready) return bossFramePng(b);
       const S = sprites.baron;
       switch (b.state) {
         case 'intro': return b.t > b.def.intro * 0.4 ? S.open[Math.floor(clock * 6) % 2] : S.idle[Math.floor(clock * 5) % 4];
@@ -504,14 +516,39 @@
           if (b.attack === 'summon' || b.attack === 'nova') return S.open[Math.floor(clock * 6) % 2];
           return S.cast;
         case 'dash': return S.dash[Math.floor(clock * 12) % 2];
-        case 'recover': return b.attack === 'fan' ? S.throwF : b.attack === 'dash' ? S.crouch : S.idle[0];
+        case 'recover': return b.attack === 'fan' || b.attack === 'slash' ? S.throwF : b.attack === 'dash' ? S.crouch : S.idle[0];
         case 'dying': return S.kneel;
-        default: return Math.hypot(b.kx, b.ky) > 30 || b.state === 'chase' ? S.walk[Math.floor(b.walkTime * 11) % 8] : S.idle[Math.floor(clock * 5) % 4];
+        default: return b.moving ? S.walk[Math.floor(b.walkTime * 11) % 8] : S.idle[Math.floor(clock * 5) % 4];
+      }
+    }
+
+    // Fotogrammi disegnati (js/animations.js, baron): negli attacchi il preavviso
+    // scorre fino a impactFrame, che cade proprio quando la simulazione colpisce.
+    const ATTACK_ANIM = { dash: 'charge', nova: 'charge', fan: 'throw', summon: 'summon', slash: 'punch' };
+    function bossFramePng(b) {
+      const F = baronSet.frames, A = BDEF.anims;
+      const pick = (name, i) => { const l = F[name]; return l[Math.max(0, Math.min(l.length - 1, i))]; };
+      const loop = (name) => pick(name, Math.floor(clock * A[name].fps) % A[name].frames);
+      switch (b.state) {
+        case 'intro': { const k = 1 - b.t / b.def.intro; return pick('summon', Math.floor(k * A.summon.frames)); }
+        case 'rage': return pick('charge', 2 + Math.floor(clock * 10) % 4);
+        case 'windup': {
+          const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / b.tMax;
+          return pick(name, Math.min(a.impactFrame - 1, Math.floor(k * a.impactFrame)));
+        }
+        case 'dash': return pick('charge', A.charge.impactFrame + Math.floor(clock * 12) % (A.charge.frames - A.charge.impactFrame));
+        case 'recover': {
+          const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / (b.tMax || 0.6);
+          if (b.attack === 'dash' || b.attack === 'nova') return pick('charge', 1);
+          return pick(name, a.impactFrame + Math.floor(k * (a.frames - a.impactFrame)));
+        }
+        case 'dying': return pick('idle', 0);
+        default: return b.moving ? loop('run') : loop('idle');
       }
     }
 
     function drawBoss(b) {
-      const R = sprites.baronRoot;
+      const R = baronSet.ready ? BDEF.pivot : sprites.baronRoot;
       ctx.save();
       ctx.translate(Math.round(b.x / 2) * 2, Math.round(b.y / 2) * 2);
       drawShadow(26, 8);
@@ -578,9 +615,19 @@
             ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x + Math.cos(a) * 150 * (0.5 + k), b.y + Math.sin(a) * 150 * (0.5 + k)); ctx.stroke();
           }
           ctx.setLineDash([]);
+        } else if (b.attack === 'slash') {
+          const S = b.def.slash, a0 = Math.atan2(b.aimY, b.aimX);
+          ctx.fillStyle = `rgba(200,20,50,${0.14 + 0.22 * k})`;
+          ctx.beginPath(); ctx.moveTo(b.x, b.y);
+          ctx.arc(b.x, b.y, S.range * (0.6 + 0.4 * k), a0 - S.halfArc, a0 + S.halfArc); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = `rgba(255,70,100,${0.5 + 0.4 * pulse * k})`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(b.x, b.y, S.range, a0 - S.halfArc, a0 + S.halfArc); ctx.stroke();
         } else if (b.attack === 'summon') {
-          ctx.fillStyle = `rgba(120,60,180,${0.15 + 0.2 * k})`;
-          ctx.beginPath(); ctx.ellipse(b.x, b.y, 70, 50, 0, 0, 7); ctx.fill();
+          // dove si aprirà il portale
+          const px = b.x + b.aimX * 90, py = b.y + b.aimY * 70;
+          ctx.fillStyle = `rgba(120,30,90,${0.15 + 0.25 * k})`;
+          ctx.beginPath(); ctx.ellipse(px, py, 60 * k + 10, 40 * k + 6, 0, 0, 7); ctx.fill();
+          ctx.strokeStyle = `rgba(200,60,140,${0.4 + 0.4 * pulse})`; ctx.lineWidth = 2; ctx.stroke();
         }
         ctx.restore();
       }
@@ -604,7 +651,15 @@
     function drawShots(state) {
       for (const p of state.shots) {
         const x = snap(p.x), y = snap(p.y);
-        if (p.kind === 'knife') {
+        if (p.kind === 'bossKnife' && knifeImg.complete && knifeImg.naturalWidth) {
+          const a = Math.atan2(p.vy, p.vx), k2 = RG.SPRITE_SCALE;
+          ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x - 5, y + 24, 10, 2);
+          ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+          ctx.drawImage(knifeImg, -knifeImg.width * k2 * 0.7, -knifeImg.height * k2 / 2, knifeImg.width * k2, knifeImg.height * k2);
+          ctx.restore();
+          continue;
+        }
+        if (p.kind === 'knife' || p.kind === 'bossKnife') {
           const a = Math.atan2(p.vy, p.vx), c = Math.cos(a), sn = Math.sin(a);
           ctx.fillStyle = '#120a16';
           for (let i = -6; i <= 6; i += 1.5) ctx.fillRect(snap(x + c * i) - 1.5, snap(y + sn * i) - 1.5, 3, 3);
@@ -790,6 +845,29 @@
             ctx.moveTo(cx, cy);
             for (let j = 0; j < 4; j++) { cx += Math.sin(p.seed + j * 2.1) * 5; cy -= 3 + Math.cos(p.seed + j) * 2; ctx.lineTo(cx, cy); }
             ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
+          case 'portal': {
+            // portale cremisi a terra: si apre, resta, si richiude
+            const o = k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) / 0.25 : 1;
+            ctx.fillStyle = `rgba(20,4,14,${0.85 * o})`;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, 44 * o, 22 * o, 0, 0, 7); ctx.fill();
+            ctx.strokeStyle = `rgba(220,40,90,${0.9 * o})`; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, 44 * o, 22 * o, 0, 0, 7); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,140,180,${0.5 * o})`; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, 36 * o, 17 * o, clock * 2, 0, 7); ctx.stroke();
+            if (Math.random() < 0.4) particles.push(mist(p.x, p.y - 6));
+            break;
+          }
+          case 'slash': {
+            // arco rosso del fendente
+            const a0 = Math.atan2(p.ay, p.ax);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(255,40,70,${0.9 * (1 - k)})`; ctx.lineWidth = 8 * (1 - k) + 2;
+            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, 50 + k * 20, a0 - 1.1, a0 + 1.1); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,200,210,${0.8 * (1 - k)})`; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, 48 + k * 20, a0 - 0.9, a0 + 0.9); ctx.stroke();
             ctx.globalCompositeOperation = 'source-over';
             break;
           }
