@@ -50,7 +50,34 @@
     let levelUpClock = 0;   // da quanto è aperta la scelta (per l'animazione)
     let specialT = 0;       // per quanto mostrare la posa della mossa speciale
     let auraT = 0;          // scintille dorate attorno ai pugni da fermo
-    let deadT = 0, landed = false, lastStep = -1, ghostPunch = -1;   // caduta di Julius e passi della corsa
+    // Julius: fotogrammi da assets/sprites/julius/ e macchina a stati (js/animator.js)
+    const JDEF = RG.ANIMATIONS.julius;
+    const juliusSet = RG.loadAnimSet(JDEF);
+    const anim = RG.createAnimator(JDEF);
+    let heroRef = null;            // l'eroe della partita in corso, per gli eventi dell'animazione
+    let defeatDoneAt = -1;         // quando è finita l'animazione di sconfitta (per la scritta)
+    let gameRef = null;
+    anim.on.impact = () => {
+      // fotogramma d'impatto: onda d'urto e scintille sul pugno, piccola scossa
+      const h = heroRef; if (!h) return;
+      const f = h.facing, bx = h.x + f * 44, by = h.y - 52;
+      for (let i = 0; i < 3; i++) particles.push(spark(bx, by, COL.gold));
+      particles.push({ kind: 'shock', x: bx + f * 6, y: by, f, t: 0, life: 0.2 });
+      shake = Math.max(shake, 1.5);
+    };
+    anim.on.frame = (name, i) => {
+      const h = heroRef; if (!h) return;
+      if (name === 'run' && i % 2 === 0) particles.push(dust(h.x - h.facing * (6 + Math.random() * 6), h.y));
+      if (name === 'attack' && i === 1 && h.punchCount % 2 === 0) {
+        const fr = juliusSet.frames.attack[1];
+        if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x - h.facing * 7, y: h.y, f: h.facing, t: 0, life: 0.14 });
+      }
+      if (name === 'defeat' && i === 2) {
+        for (let k = 0; k < 10; k++) particles.push(dust(h.x + (Math.random() - 0.5) * 40, h.y));
+        shake = Math.max(shake, 5);
+      }
+    };
+    anim.on.complete = (name) => { if (name === 'defeat') defeatDoneAt = clock; };
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -77,18 +104,15 @@
           case 'punch': {
             // esplosione dorata sul pugno, come nel foglio di riferimento
             const f = state.hero.facing, h = state.hero;
-            if (sprites.julius) {
-              // il lampo dorato è già nel fotogramma del pugno: solo scintille
-              const bx = h.x + f * (42 + Math.random() * 4), by = h.y - 50 + (Math.random() - 0.5) * 6;
-              for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
-              particles.push({ kind: 'shock', x: bx + f * 6, y: by, f, t: 0, life: 0.2 });
-              break;
-            }
+            if (juliusSet.ready) break;      // il lampo è nel fotogramma d'impatto (anim.on.impact)
             const bx = h.x + f * (27 + Math.random() * 4), by = h.y - 49 + ev.ay * 8 + (Math.random() - 0.5) * 6;
             particles.push({ kind: 'burst', x: bx, y: by, f, t: 0, life: 0.16, rot: Math.random() * 6 });
             if (ev.n % 2) for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
             break;
           }
+          case 'attackStart':
+            anim.play('attack', { restart: true, speed: ev.speed });
+            break;
           case 'hit':
             texts.push({ x: ev.x + (Math.random() - 0.5) * 14, y: ev.y, text: String(ev.amount), color: '#fff3c4', t: 0, life: 0.6 });
             for (let i = 0; i < 5; i++) particles.push(spark(ev.x, ev.y + 4, COL.gold));
@@ -103,6 +127,7 @@
             for (let i = 0; i < 8; i++) particles.push(mist(ev.x, ev.y - 10));
             break;
           case 'heroHurt':
+            anim.play('hurt', { restart: true });
             texts.push({ x: ev.x, y: ev.y, text: '-' + ev.amount, color: '#ff5a6e', t: 0, life: 0.8 });
             for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y + 10, COL.blood));
             shake = Math.max(shake, 8);
@@ -173,7 +198,13 @@
       consumeEvents(state);
       specialT = Math.max(0, specialT - dt);
       const h = state.hero;
-      if (h.alive) { deadT = 0; landed = false; } else deadT += dt;
+      // macchina a stati di Julius: idle e run non interrompono pugno e sconfitta
+      if (gameRef !== state) { gameRef = state; anim.reset(); defeatDoneAt = -1; }
+      heroRef = h;
+      if (!h.alive) anim.play('defeat');
+      else if (h.moving) anim.play('run');
+      else anim.play('idle');
+      anim.update(state.hitstop > 0 || state.mode === 'levelup' ? 0 : dt);
       const viewW = low.width / W2B, viewH = low.height / W2B;   // mondo visibile
       camX = Math.max(viewW / 2, Math.min(state.zone.w - viewW / 2, h.x));
       camY = Math.max(viewH / 2, Math.min(state.zone.h - viewH / 2, h.y - 10));
@@ -297,7 +328,7 @@
     }
 
     function drawHero(h, state) {
-      const S = sprites.hero, R0 = sprites.root, J = sprites.julius;
+      const S = sprites.hero, R0 = sprites.root, J = juliusSet.ready ? juliusSet : null;
       ctx.save();
       ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
       drawShadow(J ? 20 : 15, J ? 6 : 5);
@@ -329,72 +360,30 @@
       }
     }
 
-    // Julius dal foglio. Fermo: respiro a 4 fotogrammi. Corsa: 6 fotogrammi
-    // con polvere ai passi. Pugno: carica, colpo col lampo del foglio e scia
-    // dorata. Colpito: busto all'indietro e lampo chiaro. Sconfitta: caduta.
+    // Julius: il fotogramma lo sceglie la macchina a stati (anim), qui si disegna
+    // con i piedi sul pivot, specchiato se guarda a sinistra, a pixel interi.
     function drawJulius(h, state, J) {
-      const k = RG.SPRITE_SCALE;
-      let fr = J.idle[0], dy = 0, dx = 0;
-      if (!h.alive) {
-        // caduta all'indietro in un arco, poi a terra
-        const t = Math.min(1, deadT / 0.45);
-        if (deadT < 0.12) fr = J.hurt[0];
-        else {
-          fr = J.defeated[0];
-          dx = -10 * t;
-          dy = -Math.sin(t * Math.PI) * 10;
-          if (!landed && t >= 1) {
-            landed = true;
-            for (let i = 0; i < 10; i++) particles.push(dust(h.x - h.facing * 10 + (Math.random() - 0.5) * 30, h.y));
-            shake = Math.max(shake, 5);
-          }
-        }
-      } else if (h.hurtTime > 0.08) {
-        fr = J.hurt[0];
-        dx = -2 * k;
-      } else if (h.attacking > 0) {
-        const t = 0.22 - h.attacking;               // tempo dall'inizio del pugno
-        if (t < 0.035) { fr = J.windup[0]; dx = -k; }
-        else {
-          fr = J.attack[0];
-          dx = t < 0.09 ? 3 * k : k;                  // affondo
-          if (ghostPunch !== h.punchCount) {
-            ghostPunch = h.punchCount;
-            if (h.punchCount % 2 === 0) {   // un pugno sì e uno no, per non coprire Julius
-              particles.push({ kind: 'ghost', img: fr.ghost, ax: fr.ax, ay: fr.ay, x: h.x - h.facing * 7, y: h.y, f: h.facing, t: 0, life: 0.14 });
-            }
-          }
-        }
-      } else if (h.moving) {
-        const n = J.run.length, i = Math.floor(h.walkTime * 11) % n;
-        fr = J.run[i];
-        if (i % 3 === 0 && i !== lastStep) {
-          particles.push(dust(h.x - h.facing * (6 + Math.random() * 6), h.y));
-        }
-        lastStep = i;
-      } else {
-        fr = J.idle[Math.floor(clock * 3.2) % J.idle.length];
-      }
-      const img = h.hurtTime > 0.16 && h.alive ? fr.flash : fr.img;
+      const fr = J.frames[anim.name][anim.index] || J.frames.idle[0];
+      const P = JDEF.pivot;
+      const img = h.alive && h.hurtTime > 0.16 ? fr.flash : fr.img;
       const blink = h.invuln > 0 && h.alive && Math.floor(h.invuln * 20) % 2 === 0;
       if (blink) ctx.globalAlpha = 0.55;
-      drawSprite(img, h.x + h.facing * dx, h.y + dy, h.facing, 0, fr.ax, fr.ay);
+      drawSprite(img, h.x, h.y, h.facing, 0, P.x, P.y);
       ctx.globalAlpha = 1;
       if (specialT > 0 && h.alive) {
         // mossa speciale: Julius brilla d'oro per un attimo
-        ctx.save();
         ctx.globalAlpha = Math.min(1, specialT * 2.5) * 0.6;
-        drawSprite(fr.ghost, h.x, h.y, h.facing, 0, fr.ax, fr.ay);
-        ctx.restore();
+        drawSprite(fr.ghost, h.x, h.y, h.facing, 0, P.x, P.y);
+        ctx.globalAlpha = 1;
       }
-      // da fermo: piccole scariche dorate attorno ai pugni (come nel foglio)
-      if (h.alive && !h.moving && h.attacking <= 0 && state.mode === 'playing') {
+      // da fermo: piccole scariche dorate attorno ai pugni
+      if (h.alive && anim.name === 'idle' && state.mode === 'playing') {
         auraT -= 1 / 60;
         if (auraT <= 0) {
-          auraT = 0.12 + Math.random() * 0.2;
+          auraT = 0.15 + Math.random() * 0.25;
           const side = Math.random() < 0.5 ? -1 : 1;
-          particles.push({ kind: 'crackle', x: h.x + side * 22 + (Math.random() - 0.5) * 8,
-            y: h.y - 38 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
+          particles.push({ kind: 'crackle', x: h.x + side * 24 + (Math.random() - 0.5) * 8,
+            y: h.y - 44 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
         }
       }
     }
@@ -444,7 +433,7 @@
         if (p.kind !== 'ghost') continue;
         const k = p.t / p.life;
         ctx.globalAlpha = 0.3 * (1 - k);
-        drawSprite(p.img, p.x - p.f * k * 6, p.y, p.f, 0, p.ax, p.ay);
+        drawSprite(p.img, p.x - p.f * k * 6, p.y, p.f, 0, JDEF.pivot.x, JDEF.pivot.y);
       }
       ctx.globalAlpha = 1;
     }
@@ -850,7 +839,9 @@
     }
 
     function drawDeath(state, ui) {
-      const k = Math.min(1, state.deadTime / 0.8);
+      // la scritta arriva quando Julius è a terra (fine dell'animazione di sconfitta)
+      const since = defeatDoneAt >= 0 ? clock - defeatDoneAt : juliusSet.ready ? -1 : state.deadTime;
+      const k = Math.max(0, Math.min(1, since / 0.5));
       veil(0, `rgba(40,0,12,${0.62 * k})`);
       ctx.globalAlpha = k;
       const big = Math.min(54, cssW / 8, cssH / 7);

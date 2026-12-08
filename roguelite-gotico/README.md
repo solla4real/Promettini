@@ -30,7 +30,9 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 | `js/sim.js` | Regole e stato del gioco (`newGame`, `step`), generazione della zona, collisioni. Non disegna nulla: emette `state.events` |
 | `js/input.js` | Tastiera, mouse e touch → comando `{ mx, my, attack, confirm }` |
 | `js/pixelart.js` | Motore per pixel art dal codice: arti a capsula con luce e ombra, poligoni, griglie a mano, contorni |
-| `js/julius-art.js` | Fotogrammi di Julius GoldSun dal foglio di andrea, con i soli sul petto: fermo ×4, corsa ×6, carica, pugno, colpito, sconfitta. Quelli in più sono ricavati dal foglio spostando parti di pixel |
+| `js/animations.js` | Configurazione delle animazioni: fotogrammi, fps, loop, fotogramma d'impatto, blocchi, pivot |
+| `js/animator.js` | Caricamento dei PNG e macchina a stati delle animazioni (idle, run, attack, hurt, defeat) con eventi di impatto e di fine |
+| `assets/sprites/julius/` | Fotogrammi di Julius GoldSun: un PNG trasparente per fotogramma, `<animazione>_<n>.png`, tutti 130×126 con i piedi in (51, 114) |
 | `js/sprites.js` | Carica i fotogrammi di Julius; personaggi a scheletro per vampiro, zombie, pipistrello, gemme (e un Julius di riserva disegnato dal codice) |
 | `js/tiles.js` | Scenario in pixel art: terreno, strade, campi, case a graticcio, alberi, rovine, archi, recinti, lampioni |
 | `js/renderer.js` | Disegno su canvas: il mondo su un canvas piccolo ingrandito a pixel netti, poi effetti, HUD e schermate a piena risoluzione |
@@ -46,3 +48,10 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 ## Stile grafico
 
 Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel di gioco sul lato corto dello schermo, la stessa densità del foglio di Julius. Julius viene dal suo foglio; nemici e scenario sono generati dal codice alla stessa risoluzione. I personaggi sono manichini a ossa: ogni fotogramma è una posa (angoli di braccia, gambe e busto), e gli arti vengono disegnati con luce dall'alto a sinistra e contorno scuro. Per aggiungere un fotogramma basta aggiungere una posa in `js/sprites.js`. Personaggi originali (nessun personaggio di opere esistenti). Testi col carattere VT323 di Google Fonts; senza rete si usa un monospaziato.
+
+## Animazioni di Julius
+
+- I fotogrammi stanno in `assets/sprites/julius/`, uno per file: `idle_0.png` … `idle_3.png`, `run_0..3`, `attack_0..3`, `hurt_0`, `defeat_0..3`.
+- Ogni PNG è 130×126 px, sfondo trasparente, con i piedi nel pixel (51, 114) e Julius che guarda a destra. Per sostituire un fotogramma basta sovrascrivere il file; per cambiarne il numero o la velocità si modifica `js/animations.js`.
+- La macchina a stati (`js/animator.js`) non lascia che idle o run interrompano il pugno o la sconfitta. Il pugno si può ripetere (raffica); la sconfitta resta sull'ultimo fotogramma.
+- Il fotogramma d'impatto dell'attacco (`impactFrame`) è anche il momento in cui la simulazione colpisce i nemici e fa la pausa d'impatto; il renderer aggiunge onda d'urto e scossa. La scritta "Sei caduto" arriva quando finisce l'animazione di sconfitta.

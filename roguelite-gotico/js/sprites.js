@@ -515,37 +515,7 @@
     S.hero.walk = S.hero.run;
     S.root = { x: ROOT_X * RES, y: ROOT_Y * RES, w: W * RES, h: H * RES };
     Object.assign(S, RG.buildEnemySprites ? RG.buildEnemySprites() : {});
-    S.julius = null;            // fotogrammi dal foglio di andrea, pronti dopo il caricamento
-    loadJulius((J) => { S.julius = J; });
     return S;
   };
 
-  // Julius dal foglio: ogni mossa diventa una lista di { img, flash, ax, ay }.
-  // flash è la sagoma chiara per quando viene colpito.
-  function loadJulius(done) {
-    const art = RG.JULIUS_ART;
-    if (!art) return;
-    const names = Object.keys(art), out = {};
-    let left = names.length;
-    const cut = (im, x, w, h, tint) => {
-      const c = document.createElement('canvas');
-      c.width = w; c.height = h;
-      const g = c.getContext('2d');
-      g.drawImage(im, x, 0, w, h, 0, 0, w, h);
-      if (tint) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = tint; g.fillRect(0, 0, w, h); }
-      return c;
-    };
-    for (const n of names) {
-      const a = art[n], im = new Image();
-      im.onload = () => {
-        out[n] = [];
-        for (let i = 0; i < a.n; i++) {
-          out[n].push({ img: cut(im, i * a.w, a.w, a.h), flash: cut(im, i * a.w, a.w, a.h, '#fff6e0'),
-            ghost: cut(im, i * a.w, a.w, a.h, '#f2c14e'), ax: a.ax, ay: a.ay });
-        }
-        if (--left === 0) done(out);
-      };
-      im.src = a.src;
-    }
-  }
 })(window.RG);
