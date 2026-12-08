@@ -48,13 +48,15 @@
     let cards = [];         // rettangoli delle carte del level up, per il tocco
     let buttons = [];       // pulsanti dei menu disegnati in questo fotogramma {id,x,y,w,h}
     let levelUpClock = 0;   // da quanto è aperta la scelta (per l'animazione)
+    let specialT = 0;       // per quanto mostrare la posa della mossa speciale
+    let auraT = 0;          // scintille dorate attorno ai pugni da fermo
 
     function resize() {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       cssW = canvas.clientWidth; cssH = canvas.clientHeight;
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
-      // pixel interi e grossi: circa 280 pixel di gioco (560 di mondo) sul lato corto
-      px = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 280));
+      // pixel interi: circa 380 pixel di gioco (570 di mondo) sul lato corto
+      px = Math.max(2, Math.round(Math.min(canvas.width, canvas.height) / 380));
       low.width = Math.ceil(canvas.width / px); low.height = Math.ceil(canvas.height / px);
       zoom = px * W2B / dpr;                // px CSS per pixel del mondo
     }
@@ -63,68 +65,7 @@
 
     // ---------- terreno, disegnato una volta per partita ----------
     function buildGround(zone) {
-      const c = document.createElement('canvas');
-      // a metà risoluzione: un pixel del terreno = un pixel del gioco
-      c.width = zone.w * W2B; c.height = zone.h * W2B;
-      const g = c.getContext('2d');
-      g.scale(W2B, W2B);
-      const rnd = RG.sim.mulberry32(zone.seed ^ 0x9e3779b9);
-      g.fillStyle = COL.grassA; g.fillRect(0, 0, zone.w, zone.h);
-      // chiazze di prato
-      for (let i = 0; i < 260; i++) {
-        g.fillStyle = rnd() < 0.5 ? COL.grassB : '#1f1d28';
-        g.globalAlpha = 0.5;
-        g.beginPath();
-        g.ellipse(rnd() * zone.w, rnd() * zone.h, 40 + rnd() * 120, 25 + rnd() * 70, rnd() * 3, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.globalAlpha = 1;
-      // fili d'erba
-      g.strokeStyle = COL.grassBlade; g.lineWidth = 1.5;
-      for (let i = 0; i < 9000; i++) {
-        const x = rnd() * zone.w, y = rnd() * zone.h;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - 3 - rnd() * 4); g.stroke();
-      }
-      // fiori pallidi e sassi
-      for (let i = 0; i < 500; i++) {
-        g.fillStyle = rnd() < 0.7 ? '#4a4458' : ['#c9b8e8', '#e8d9a0', '#d9a0b8'][(rnd() * 3) | 0];
-        g.fillRect(rnd() * zone.w, rnd() * zone.h, 2 + rnd() * 2, 2);
-      }
-      // campi coltivati
-      for (const f of zone.fields) {
-        g.fillStyle = f.crop ? '#2f2a1d' : '#2a2620';
-        g.fillRect(f.x, f.y, f.w, f.h);
-        g.strokeStyle = f.crop ? '#5b4e2c' : '#2f4030'; g.lineWidth = 5;
-        for (let y = f.y + 10; y < f.y + f.h - 4; y += 14) {
-          g.beginPath(); g.moveTo(f.x + 6, y); g.lineTo(f.x + f.w - 6, y); g.stroke();
-        }
-        if (!f.crop) {
-          g.fillStyle = '#3d5a3a';
-          for (let y = f.y + 10; y < f.y + f.h - 4; y += 14)
-            for (let x = f.x + 12; x < f.x + f.w - 8; x += 16) { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); }
-        }
-      }
-      // strade sterrate
-      for (const r of zone.roads) {
-        g.fillStyle = COL.roadEdge; g.fillRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8);
-        g.fillStyle = COL.road; g.fillRect(r.x, r.y, r.w, r.h);
-        g.strokeStyle = COL.rut; g.lineWidth = 6;
-        const horiz = r.w > r.h;
-        for (const off of [0.3, 0.7]) {
-          g.beginPath();
-          if (horiz) { g.moveTo(r.x, r.y + r.h * off); g.lineTo(r.x + r.w, r.y + r.h * off); }
-          else { g.moveTo(r.x + r.w * off, r.y); g.lineTo(r.x + r.w * off, r.y + r.h); }
-          g.stroke();
-        }
-        g.fillStyle = '#4a4040';
-        for (let i = 0; i < (horiz ? r.w : r.h) / 12; i++) {
-          const t = rnd() * (horiz ? r.w : r.h), o = rnd() * (horiz ? r.h : r.w);
-          g.fillRect(horiz ? r.x + t : r.x + o, horiz ? r.y + o : r.y + t, 3, 2);
-        }
-      }
-      // bordo del mondo: siepe scura
-      g.strokeStyle = '#0b0910'; g.lineWidth = 60; g.strokeRect(0, 0, zone.w, zone.h);
-      return c;
+      return RG.buildGroundPixels(zone);      // js/tiles.js
     }
 
     // ---------- effetti dagli eventi della simulazione ----------
@@ -132,10 +73,11 @@
       for (const ev of state.events) {
         switch (ev.type) {
           case 'punch': {
-            // pugno con scia dorata; leggermente sparso per sembrare una raffica
-            const side = (ev.n % 2 ? 1 : -1) * (4 + Math.random() * 8);
-            particles.push({ kind: 'fist', x: ev.x - ev.ay * side, y: ev.y + ev.ax * side - 18,
-              ax: ev.ax, ay: ev.ay, t: 0, life: 0.14 });
+            // esplosione dorata sul pugno, come nel foglio di riferimento
+            const f = state.hero.facing, h = state.hero;
+            const bx = h.x + f * (27 + Math.random() * 4), by = h.y - 49 + ev.ay * 8 + (Math.random() - 0.5) * 6;
+            particles.push({ kind: 'burst', x: bx, y: by, f, t: 0, life: 0.16, rot: Math.random() * 6 });
+            if (ev.n % 2) for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
             break;
           }
           case 'hit':
@@ -187,6 +129,7 @@
             break;
           case 'push':
             particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r, t: 0, life: 0.45 });
+            specialT = 0.45;
             shake = Math.max(shake, 5);
             break;
         }
@@ -216,6 +159,7 @@
       clock += dt;
       if (groundFor !== state.zone) { ground = buildGround(state.zone); groundFor = state.zone; particles.length = 0; texts.length = 0; }
       consumeEvents(state);
+      specialT = Math.max(0, specialT - dt);
       const h = state.hero;
       const viewW = low.width / W2B, viewH = low.height / W2B;   // mondo visibile
       camX = Math.max(viewW / 2, Math.min(state.zone.w - viewW / 2, h.x));
@@ -325,46 +269,54 @@
     }
 
     // Disegna uno sprite con i piedi in (x, y), allineato alla griglia dei pixel.
-    function drawSprite(img, x, y, facing, lift) {
+    // Disegna un fotogramma con il suo punto dei piedi in (x, y), allineato ai pixel.
+    // ax, ay: punto dei piedi dentro l'immagine (di solito sprites.root).
+    function drawSprite(img, x, y, facing, lift, ax, ay) {
       const k = RG.SPRITE_SCALE;
+      if (ax == null) { ax = Math.floor(img.width / 2); ay = img.height - 1; }
       const bx = Math.round(x / k) * k, by = Math.round((y - (lift || 0)) / k) * k;
       ctx.save();
       ctx.translate(bx, by);
       if (facing < 0) ctx.scale(-1, 1);
-      // il bordo d'una riga in basso fa da contorno ai piedi
-      ctx.drawImage(img, -Math.floor(img.width / 2) * k, -(img.height - 1) * k, img.width * k, img.height * k);
+      ctx.drawImage(img, -ax * k, -ay * k, img.width * k, img.height * k);
       ctx.restore();
     }
 
     function drawHero(h, state) {
-      const S = sprites.hero;
+      const S = sprites.hero, R0 = sprites.root;
       ctx.save();
       ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
-      drawShadow(14, 5);
+      drawShadow(15, 5);
       ctx.restore();
-      let fr = S.stand;
-      if (h.attacking > 0 && h.alive) fr = S.punch[h.punchCount % 2];
-      else if (h.moving) fr = S.walk[Math.floor(h.walkTime * 7) % 4];
-      const img = h.hurtTime > 0.12 ? fr.flash : fr.img;
+      let fr;
+      if (!h.alive) fr = S.defeated;
+      else if (h.hurtTime > 0.08) fr = S.hurt;
+      else if (specialT > 0) fr = S.special;
+      else if (h.attacking > 0) {
+        const k = Math.min(2, Math.floor((1 - h.attacking / 0.22) * 3));
+        fr = S.punch[h.punchCount % 2][k];
+      } else if (h.moving) fr = S.run[Math.floor(h.walkTime * 9) % S.run.length];
+      else fr = S.idle[Math.floor(clock * 4) % S.idle.length];
+      const img = h.hurtTime > 0.16 ? fr.flash : fr.img;
       const blink = h.invuln > 0 && h.alive && Math.floor(h.invuln * 20) % 2 === 0;
-      if (blink) ctx.globalAlpha = 0.45;
-      if (!h.alive) {
-        // a terra: sprite ruotato di 90°
-        ctx.save();
-        ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
-        ctx.rotate(-Math.PI / 2 * h.facing);
-        drawSprite(img, 0, 8, h.facing);
-        ctx.restore();
-      } else {
-        const bob = !h.moving && h.attacking <= 0 && Math.floor(clock * 2) % 2 ? 2 : 0;   // respiro da fermo
-        drawSprite(img, h.x, h.y, h.facing, -bob);
-      }
+      if (blink) ctx.globalAlpha = 0.5;
+      drawSprite(img, h.x, h.y, h.facing, 0, R0.x, R0.y);
       ctx.globalAlpha = 1;
+      // da fermo: piccole scariche dorate attorno ai pugni
+      if (h.alive && !h.moving && h.attacking <= 0 && state.mode === 'playing') {
+        auraT -= 1 / 60;
+        if (auraT <= 0) {
+          auraT = 0.12 + Math.random() * 0.2;
+          const side = Math.random() < 0.5 ? -1 : 1;
+          particles.push({ kind: 'crackle', x: h.x + h.facing * (side > 0 ? 14 : -10) + (Math.random() - 0.5) * 8,
+            y: h.y - 34 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
+        }
+      }
     }
 
     function drawEnemy(e) {
       const S = sprites[e.type] || sprites.vampire;
-      const speed = e.type === 'bat' ? 12 : e.type === 'zombie' ? 3 : 5;
+      const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 4 : 7;
       const fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
       const img = e.flash > 0 ? fr.flash : fr.img;
       ctx.save();
@@ -374,15 +326,17 @@
         ctx.beginPath(); ctx.ellipse(0, 0, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
       } else drawShadow(13, 5);
       ctx.restore();
-      const lift = e.type === 'bat' ? 18 + Math.round(Math.sin(e.walkTime * 7) * 2) * 2 : 0;
-      drawSprite(img, e.x, e.y, e.facing, lift);
+      if (e.type === 'bat') drawSprite(img, e.x, e.y, e.facing, 22 + Math.round(Math.sin(e.walkTime * 7) * 2) * 2);
+      else drawSprite(img, e.x, e.y, e.facing, 0, sprites.root.x, sprites.root.y);
     }
 
     function drawGem(g) {
       const G = sprites.gem;
-      const fr = g.v >= 10 ? G.high : g.v >= 3 ? G.mid : G.low;
-      const bob = g.pull ? 0 : (Math.floor(clock * 3 + g.x * 0.05) % 2) * 2;
-      drawSprite(fr.img, g.x, g.y, 1, 2 + bob);
+      const set = g.v >= 10 ? G.high : g.v >= 3 ? G.mid : G.low;
+      const k = Math.floor(clock * 3 + g.x * 0.05);
+      const fr = set[k % 4 === 0 ? 1 : 0];
+      const bob = g.pull ? 0 : (k % 2) * 1.5;
+      drawSprite(fr.img, g.x, g.y, 1, 3 + bob);
     }
 
     function drawCoin(c) {
@@ -412,139 +366,17 @@
     }
 
     // ---------- scenario ----------
+    // Case, alberi, rovine, recinti e lampioni: sprite pixel da js/tiles.js.
     function drawObstacle(o) {
-      switch (o.kind) {
-        case 'house': return drawHouse(o);
-        case 'ruin': return drawRuin(o);
-        case 'arch': return drawArch(o);
-        case 'fence': return drawFence(o);
-        case 'tree': return drawTree(o);
-        case 'lamp': return drawLamp(o);
-      }
-    }
-
-    function drawHouse(o) {
-      const wallH = 46;
-      const walls = ['#5a4a45', '#4d4650', '#5e5040'][o.hue];
-      const roof = ['#2e2232', '#2a2a36', '#3a2622'][o.hue];
-      const by = o.y + o.h;
-      // muro frontale
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(o.x + 4, by - 2, o.w, 8);
-      ctx.fillStyle = walls; ctx.fillRect(o.x, by - wallH, o.w, wallH);
-      // travi a vista
-      ctx.fillStyle = 'rgba(30,20,20,0.55)';
-      for (let x = o.x + 14; x < o.x + o.w - 6; x += 26) ctx.fillRect(x, by - wallH, 4, wallH);
-      ctx.fillRect(o.x, by - wallH / 2 - 2, o.w, 4);
-      // porta e finestre illuminate
-      const doorX = o.x + o.w / 2 - 8;
-      ctx.fillStyle = '#2a1a14'; ctx.fillRect(doorX, by - 24, 16, 24);
-      ctx.fillStyle = '#d9a441';
-      const glow = 0.75 + Math.sin(clock * 3 + o.x) * 0.15;
-      ctx.globalAlpha = glow;
-      ctx.fillRect(o.x + 8, by - 38, 12, 10);
-      ctx.fillRect(o.x + o.w - 20, by - 38, 12, 10);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#2a1a14';
-      ctx.fillRect(o.x + 13, by - 38, 2, 10); ctx.fillRect(o.x + o.w - 15, by - 38, 2, 10);
-      // tetto (copre la pianta della casa, visto dall'alto)
-      const top = o.y - wallH, ridge = by - wallH;
-      ctx.fillStyle = roof;
-      ctx.beginPath();
-      ctx.moveTo(o.x - 8, ridge + 6); ctx.lineTo(o.x - 4, top - 4); ctx.lineTo(o.x + o.w + 4, top - 4); ctx.lineTo(o.x + o.w + 8, ridge + 6);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 2;
-      for (let y = top + 4; y < ridge + 4; y += 8) { ctx.beginPath(); ctx.moveTo(o.x - 4, y); ctx.lineTo(o.x + o.w + 4, y); ctx.stroke(); }
-      ctx.fillStyle = 'rgba(0,0,0,0.25)';
-      ctx.fillRect(o.x - 4, (top + ridge) / 2 - 2, o.w + 8, 4);
-      // comignolo
-      ctx.fillStyle = '#3b3038'; ctx.fillRect(o.x + o.w - 26, top - 16, 12, 18);
-    }
-
-    function stoneFace(x, y, w, h, seed) {
-      ctx.fillStyle = '#4b4656'; ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = 'rgba(20,16,28,0.6)'; ctx.lineWidth = 1;
-      for (let r = 0, yy = y + 8; yy < y + h; yy += 8, r++) {
-        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke();
-        for (let xx = x + ((r + seed) % 2 ? 6 : 12); xx < x + w; xx += 14) {
-          ctx.beginPath(); ctx.moveTo(xx, yy - 8); ctx.lineTo(xx, yy); ctx.stroke();
-        }
-      }
-    }
-
-    function drawRuin(o) {
-      const tall = o.tall, by = o.y + o.h;
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(o.x + 3, by - 2, o.w, 7);
-      // facciata con bordo superiore spezzato
-      ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(o.x, by);
-      const steps = Math.max(2, Math.round(o.w / 14));
-      for (let i = 0; i <= steps; i++) {
-        const x = o.x + (o.w * i) / steps;
-        const jag = ((Math.sin(o.x * 0.37 + i * 2.1) + 1) / 2) * tall * 0.45;
-        ctx.lineTo(x, by - tall + jag);
-      }
-      ctx.lineTo(o.x + o.w, by);
-      ctx.closePath(); ctx.clip();
-      stoneFace(o.x, by - tall - o.h, o.w, tall + o.h, o.x | 0);
-      // muschio
-      ctx.fillStyle = 'rgba(60,90,60,0.35)'; ctx.fillRect(o.x, by - 10, o.w, 10);
-      ctx.restore();
-      // spessore visto dall'alto
-      ctx.fillStyle = '#5c566a';
-      ctx.fillRect(o.x, by - tall - o.h + tall * 0.45, o.w, Math.min(o.h, 6));
-    }
-
-    function drawArch(o) {
-      const by = o.y + o.h, top = by - o.tall;
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(o.x + 3, by - 2, o.w, 7);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(o.x, top, o.w, o.tall);
-      // vano dell'arco (regola evenodd per bucare il muro)
-      ctx.moveTo(o.x + 16, by); ctx.lineTo(o.x + 16, top + 30);
-      ctx.arc(o.x + o.w / 2, top + 30, o.w / 2 - 16, Math.PI, 0);
-      ctx.lineTo(o.x + o.w - 16, by); ctx.closePath();
-      ctx.clip('evenodd');
-      stoneFace(o.x, top, o.w, o.tall, 1);
-      ctx.restore();
-      ctx.fillStyle = '#5c566a'; ctx.fillRect(o.x, top - 4, o.w, 6);
-    }
-
-    function drawFence(o) {
-      const by = o.y + o.h;
-      ctx.fillStyle = '#4a3528';
-      for (let x = o.x + 2; x < o.x + o.w; x += 16) ctx.fillRect(x, by - 18, 4, 16);
-      ctx.fillStyle = '#5d4433';
-      ctx.fillRect(o.x, by - 15, o.w, 3); ctx.fillRect(o.x, by - 8, o.w, 3);
-    }
-
-    function drawTree(o) {
-      const s = o.size;
-      ctx.save(); ctx.translate(o.x, o.y);
+      const spr = RG.obstacleSprite(o);
+      if (!spr) return;
+      const k = RG.SPRITE_SCALE;
+      // ombra a terra
       ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.beginPath(); ctx.ellipse(4, 0, o.r * 1.4, o.r * 0.5, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#2e2220'; ctx.fillRect(-4 * s, -26 * s, 8 * s, 26 * s);
-      const sway = Math.sin(clock * 1.3 + o.x * 0.01) * 1.5;
-      const blobs = [[0, -52, 22], [-14, -42, 16], [14, -42, 16], [-6, -64, 15], [8, -62, 14]];
-      for (const [i, col] of [[0, '#1a2b26'], [1, '#22372f']]) {
-        ctx.fillStyle = col;
-        for (const [bx, by, br] of blobs) {
-          ctx.beginPath();
-          ctx.arc(bx * s + sway - i * 3, by * s - i * 3, br * s * (i ? 0.8 : 1), 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.restore();
-    }
-
-    function drawLamp(o) {
-      ctx.save(); ctx.translate(o.x, o.y);
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(2, 0, 7, 3, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = '#1b1820'; ctx.fillRect(-2, -44, 4, 44); ctx.fillRect(-4, -3, 8, 3);
-      ctx.fillStyle = '#2a2530'; ctx.fillRect(-6, -54, 12, 3);
-      ctx.fillStyle = '#ffd77a'; ctx.fillRect(-4, -51, 8, 8);
-      ctx.restore();
+      if (o.shape === 'rect') ctx.fillRect(o.x + 4, o.y + o.h - 3, o.w, 7);
+      else { ctx.beginPath(); ctx.ellipse(o.x + 3, o.y, (o.r || 5) * 1.4, (o.r || 5) * 0.5, 0, 0, 7); ctx.fill(); }
+      const x = Math.round(spr.x / k) * k, y = Math.round(spr.y / k) * k;
+      ctx.drawImage(spr.img, x, y, spr.img.width * k, spr.img.height * k);
     }
 
     // ---------- particelle e testi ----------
@@ -598,6 +430,35 @@
             ctx.fillStyle = `rgba(140,90,190,${0.35 * (1 - k)})`;
             ctx.beginPath(); ctx.arc(p.x, p.y, 6 + k * 14, 0, 7); ctx.fill();
             break;
+          case 'burst': {
+            // esplosione dorata: anello, raggi e nucleo bianco
+            ctx.globalCompositeOperation = 'lighter';
+            const r = 6 + k * 16;
+            ctx.strokeStyle = `rgba(255,214,90,${0.9 * (1 - k)})`; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(p.x - p.f * 4, p.y, r * 0.45, r, 0, 0, 7); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,236,160,${1 - k})`; ctx.lineWidth = 2;
+            for (let j = 0; j < 8; j++) {
+              const a = p.rot + j * Math.PI / 4, l = (j % 2 ? 10 : 18) * (0.6 + k);
+              ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5);
+              ctx.lineTo(p.x + Math.cos(a) * l, p.y + Math.sin(a) * l); ctx.stroke();
+            }
+            ctx.fillStyle = `rgba(255,255,230,${1 - k})`;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 7 * (1 - k * 0.6), 0, 7); ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
+          case 'crackle': {
+            // piccola scarica a zig-zag
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(255,214,90,${1 - k})`; ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            let cx = p.x, cy = p.y;
+            ctx.moveTo(cx, cy);
+            for (let j = 0; j < 4; j++) { cx += Math.sin(p.seed + j * 2.1) * 5; cy -= 3 + Math.cos(p.seed + j) * 2; ctx.lineTo(cx, cy); }
+            ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
           case 'ring': {
             // onda dorata del respiro all'uscita dal level up
             ctx.globalCompositeOperation = 'lighter';
