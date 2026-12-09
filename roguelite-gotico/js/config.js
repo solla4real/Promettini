@@ -236,5 +236,17 @@ RG.CONFIG = {
   reviveHp: 0.5,              // la rinascita riporta a questa frazione della salute
   restartDelay: 1.3,          // secondi prima di poter ripartire dopo la morte
   levelUpDelay: 0.35,         // secondi prima che la scelta del level up accetti input
+  // Audio (js/audio.js). Musica ed effetti sono generati dal gioco; per usare
+  // un tuo file al posto di uno generato, mettilo in assets/audio/ e scrivilo qui.
+  // Nomi dei brani: musica.title (menu), musica.borgo (zona 1), musica.boss,
+  // musica.magione (zona 2). Effetti: vedi l'elenco nel README.
+  audio: {
+    music: 0.75,              // volume iniziale della musica (0-1), poi si cambia dal menu (passi del 25%)
+    sfx: 0.75,                // volume iniziale degli effetti
+    files: {
+      // 'musica.boss': 'assets/audio/boss.mp3',
+      // 'effetto.pugno': 'assets/audio/pugno.wav',
+    },
+  },
   testButtons: true,          // pulsanti "Prova boss" e "Zona 2" nel menu principale (solo per i test)
 };

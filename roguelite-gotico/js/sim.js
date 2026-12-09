@@ -674,6 +674,7 @@
           e.windup -= dt;
           if (e.windup <= 0) {
             fireShot(s, e.x + e.facing * 8, e.y - 34, h.x, h.y - 20, R.speed, R.damage, R.radius, 'knife');
+            s.events.push({ type: 'throw', x: e.x, y: e.y - 34 });
             e.throwCd = R.every * (0.85 + s.rng() * 0.3);
           }
         } else {

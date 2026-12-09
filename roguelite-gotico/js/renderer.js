@@ -1204,13 +1204,24 @@
       const touch = 'ontouchstart' in window;
       const help = touch
         ? ['Pollice sinistro: muoviti', 'Tieni premuto a destra: raffica di pugni']
-        : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni'];
+        : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni', 'M: audio sì / no'];
       const hy = ty + big * 0.95 + 40;
       help.forEach((l, i) => panelText(l, cssW / 2, hy + i * 22, 'center', 15, '#eee6ff'));
       // pulsanti
       const bw = Math.min(200, (cssW - 48) / 2), bh = 48, gap = 16;
-      const tests = RG.CONFIG.testButtons;
-      const by = Math.min(cssH - bh - (tests ? 110 : 46), Math.max(hy + 64, cssH * 0.62));
+      const tests = RG.CONFIG.testButtons, a = ui.audio;
+      // schermi bassi e larghi (telefono in orizzontale): prove e volumi su una riga sola
+      const small = [];
+      if (tests) small.push(['test:boss', 'Prova boss', { size: 15, color: '#ffb0b8', border: '#8e1129' }], ['test:zona2', 'Zona 2', { size: 15, color: '#cdb8f0' }]);
+      if (a) {
+        // volumi: ogni tocco passa al 25% successivo (0 = spento)
+        const pct = (v, off) => (a.muted || v === 0 ? off : Math.round(v * 100) + '%');
+        small.push(['audio:music', `♪ Musica: ${pct(a.music, 'spenta')}`, { size: 15, color: '#9ff0ff' }],
+          ['audio:sfx', `Effetti: ${pct(a.sfx, 'spenti')}`, { size: 15, color: '#9ff0ff' }]);
+      }
+      const oneRow = small.length > 2 && cssH < 560 && cssW >= 640;
+      const rows = oneRow ? 1 : Math.ceil(small.length / 2);
+      const by = Math.min(cssH - bh - (oneRow ? 44 : 58) - rows * (oneRow ? 46 : 50), Math.max(hy + 64, cssH * 0.6));
       const bx = (cssW - bw * 2 - gap) / 2;
       button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
       button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });
@@ -1218,11 +1229,14 @@
       if (ui.lastRun) panelText(`Ultima partita: +${ui.lastRun.coins} monete · ${fmtTime(ui.lastRun.time)}`, cssW / 2, by - 22, 'center', 14, '#cdb8f0');
       const line = d.runs ? `Monete: ${d.coins} · Record: ${fmtTime(d.bestTime)}` : `Monete: ${d.coins}`;
       panelText(line, cssW / 2, by + bh + 24, 'center', 14, COL.gold);
-      if (tests) {
-        // pulsanti di prova (RG.CONFIG.testButtons): si tolgono mettendolo a false
-        const ty2 = by + bh + 46;
-        button('test:boss', 'Prova boss', bx, ty2, bw, 40, { focus, size: 15, color: '#ffb0b8', border: '#8e1129' });
-        button('test:zona2', 'Zona 2', bx + bw + gap, ty2, bw, 40, { focus, size: 15, color: '#cdb8f0' });
+      // pulsanti di prova (RG.CONFIG.testButtons: si tolgono mettendolo a false) e volumi
+      const sy = by + bh + (oneRow ? 40 : 46);
+      if (oneRow) {
+        const sw = Math.min(170, (cssW - 32 - gap * (small.length - 1)) / small.length);
+        const sx = (cssW - sw * small.length - gap * (small.length - 1)) / 2;
+        small.forEach(([id, label, o], i) => button(id, label, sx + i * (sw + gap), sy, sw, 40, Object.assign({ focus }, o)));
+      } else {
+        small.forEach(([id, label, o], i) => button(id, label, bx + (i % 2) * (bw + gap), sy + Math.floor(i / 2) * 50, bw, 40, Object.assign({ focus }, o)));
       }
     }
 

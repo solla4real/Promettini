@@ -52,13 +52,21 @@
   // Pulsante attivato nei menu (titolo e bottega).
   function activate(id) {
     if (!id) return;
+    const sfx = RG.audio ? RG.audio.ui : () => {};
+    if (id === 'audio:music' || id === 'audio:sfx') {
+      if (RG.audio) RG.audio.cycle(id === 'audio:music' ? 'music' : 'sfx');
+      sfx('confirm');
+      return;
+    }
+    if (id === 'play' || id === 'shop' || id.startsWith('test:')) sfx('confirm');
     if (id === 'play') { newRun(); return; }
     if (id === 'test:boss') { newRun('boss'); return; }
     if (id === 'test:zona2') { newRun('zona2'); return; }
     if (id === 'shop') { openShop(); return; }
     if (id === 'refund') {
       if (RG.meta.spent(meta) === 0) { say('Non c\'è niente da rimborsare'); return; }
-      if (refundArmed <= 0) { refundArmed = 3; say('Tocca di nuovo per rimborsare tutto', '#ffd56b'); return; }
+      if (refundArmed <= 0) { refundArmed = 3; sfx('confirm'); say('Tocca di nuovo per rimborsare tutto', '#ffd56b'); return; }
+      sfx('buy');
       const back = RG.meta.refund(meta);
       refundArmed = 0;
       say(`Rimborsate ${back} monete`, '#9ff0ff');
@@ -68,6 +76,7 @@
       const key = id.slice(4);
       const before = RG.meta.describe(meta, key);
       const r = RG.meta.buy(meta, key);
+      sfx(r === 'ok' ? 'buy' : 'error');
       if (r === 'ok') say(`${before.name}: livello ${before.level + 1}`, '#f2c14e');
       else if (r === 'poor') say(`Servono ${before.price - meta.data.coins} monete in più`, '#ff7a8a');
       else say(`${before.name} è già al massimo`, '#cdb8f0');
@@ -92,7 +101,7 @@
       const score = along + across * 2.5;
       if (score < bestScore) { bestScore = score; best = b; }
     }
-    if (best) focus = best.id;
+    if (best) { focus = best.id; if (RG.audio) RG.audio.ui('move'); }
   }
 
   function menuInput(cmd) {
@@ -127,7 +136,7 @@
         lastRun = { coins, time: state.time, kills: state.kills, zone: state.zoneIndex + 1 };
       }
       RG.sim.step(state, cmd, dt);
-      if (cmd.confirm && RG.sim.canRestart(state)) toTitle();
+      if (cmd.confirm && RG.sim.canRestart(state)) { if (RG.audio) RG.audio.ui('confirm'); toTitle(); }
     } else if (state.mode === 'levelup') {
       // tempo fermo: si sceglie un potenziamento. Breve attesa all'apertura
       // così un pugno dato un attimo prima non sceglie per sbaglio.
@@ -137,7 +146,7 @@
         if (cmd.pick) pick = cmd.pick - 1;
         else if (cmd.tap) pick = renderer.cardAt(cmd.tap.x, cmd.tap.y);
         else if (cmd.confirm) pick = selected;
-        if (cmd.nav) selected = (selected + cmd.nav + 3) % 3;
+        if (cmd.nav) { selected = (selected + cmd.nav + 3) % 3; if (RG.audio) RG.audio.ui('move'); }
         if (pick >= 0 && RG.sim.choose(state, pick)) { selected = 0; levelUpOpen = 0; }
       }
       acc = 0;
@@ -147,7 +156,9 @@
       // il level up ferma il tempo a metà di un passo: i passi restanti si scartano
       while (acc >= STEP && (state.mode === 'playing' || state.mode === 'transition')) { RG.sim.step(state, cmd, STEP); acc -= STEP; }
     }
-    const ui = { screen, selected, focus, meta, msg, refundArmed, lastRun };
+    // suoni dagli eventi della simulazione: prima del renderer, che li svuota
+    if (RG.audio) RG.audio.update(screen, state);
+    const ui = { screen, selected, focus, meta, msg, refundArmed, lastRun, audio: RG.audio && RG.audio.settings };
     renderer.draw(state, input.view(), ui, dt);
     requestAnimationFrame(frame);
   }
