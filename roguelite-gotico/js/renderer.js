@@ -57,9 +57,10 @@
     // boss: fotogrammi da assets/sprites/baron/ (se ci sono tutti), altrimenti sprite provvisorio
     const BDEF = RG.ANIMATIONS.baron;
     const baronSet = RG.loadAnimSet(BDEF);
-    // vampiro: fotogrammi da assets/sprites/vampire/ (se ci sono tutti)
-    const VDEF = RG.ANIMATIONS.vampire;
-    const vampSet = RG.loadAnimSet(VDEF);
+    // nemici: fotogrammi da assets/sprites/<nemico>/ (per ognuno, se ci sono tutti)
+    const ENEMY_ART = {};
+    for (const t of ['vampire', 'zombie', 'hound', 'butler', 'bat']) ENEMY_ART[t] = { def: RG.ANIMATIONS[t], set: RG.loadAnimSet(RG.ANIMATIONS[t]) };
+    const artOf = (t) => (ENEMY_ART[t] && ENEMY_ART[t].set.ready ? ENEMY_ART[t] : null);
     const FX = RG.CONFIG.effects || {};
     let kickX = 0, kickY = 0;       // scossa direzionale (spinta nella direzione del colpo)
     let impact = null;              // lampo del colpo finale { x, y, t, life } (coordinate del mondo)
@@ -138,7 +139,7 @@
           case 'hit': {
             // scintilla d'impatto a pixel orientata come il colpo, schegge, numero
             const ax = ev.ax == null ? state.hero.facing : ev.ax, ay = ev.ay || 0;
-            if (ev.enemy === 'vampire' && vampSet.ready) ev.y -= 26;      // il vampiro nuovo è più alto: scintilla sul petto
+            { const art = artOf(ev.enemy); if (art) ev.y -= art.def.chest; }      // scintilla sul petto del nemico disegnato
             texts.push({ x: ev.x + (Math.random() - 0.5) * 14, y: ev.y - (ev.fin ? 6 : 0), text: String(ev.amount) + (ev.fin ? '!' : ''),
               color: ev.fin ? COL.gold : '#fff3c4', t: 0, life: ev.fin ? 0.8 : 0.6, big: ev.fin });
             particles.push({ kind: 'hitspark', x: ev.x, y: ev.y + 4, ax, ay, t: 0, life: ev.fin ? 0.2 : 0.13, big: ev.fin, rot: Math.random() < 0.5 ? 0 : 1 });
@@ -155,19 +156,21 @@
               shake = Math.max(shake, 5);
             }
             break;
-          case 'enemyWindup':
-            // gli occhi del vampiro si accendono: lampo rosso sulla testa
-            particles.push({ kind: 'glint', x: ev.x + 6, y: ev.y - 74, t: 0, life: 0.25, red: true });
+          case 'enemyWindup': {
+            // gli occhi si accendono: lampo rosso sulla testa
+            const art = artOf(ev.enemy), top = art ? (art.def.chest * 2 + 22) : 40;
+            particles.push({ kind: 'glint', x: ev.x + 6, y: ev.y - top, t: 0, life: 0.25, red: true });
             break;
+          }
           case 'enemyStrike':
             for (let i = 0; i < 3; i++) particles.push(dust(ev.x - ev.ax * 10, ev.y));
             break;
           case 'kill':
-            if (ev.enemy === 'vampire' && vampSet.ready) {
+            if (artOf(ev.enemy)) {
               // cade (fotogrammi di morte), poi si sbriciola: vedi drawCorpse
-              const kl = Math.hypot(ev.kx || 0, ev.ky || 0) || 1;
+              const kl = Math.hypot(ev.kx || 0, ev.ky || 0) || 1, D = artOf(ev.enemy).def.anims.death;
               particles.push({ kind: 'corpse', x: ev.x, y: ev.y, facing: ev.facing, enemy: ev.enemy, t: 0,
-                life: VDEF.anims.death.frames / VDEF.anims.death.fps + 0.05, dx: (ev.kx || 0) / kl, dy: (ev.ky || 0) / kl, fin: ev.fin });
+                life: D.frames / D.fps + 0.05, dx: (ev.kx || 0) / kl, dy: (ev.ky || 0) / kl, fin: ev.fin });
               for (let i = 0; i < 6; i++) particles.push(ash(ev.x, ev.y - 30));
               shake = Math.max(shake, ev.fin ? 4 : 2.5);
               break;
@@ -556,36 +559,51 @@
       }
     }
 
-    // Vampiro a fotogrammi: il fotogramma dipende da cosa sta facendo.
-    function vampireFrame(e) {
-      const F = vampSet.frames, A = VDEF.anims, CL = C_ENEMY('vampire').claw;
-      const span = (r, k) => F.attack[Math.min(r[1], r[0] + Math.floor(k * (r[1] - r[0] + 1)))];
-      if (e.act === 'windup') return span(A.attack.windup, 1 - e.actT / CL.windup);
-      if (e.act === 'strike') return span(A.attack.strike, 1 - e.actT / CL.strike);
-      if (e.act === 'recover') return span(A.attack.recover, 1 - e.actT / CL.recover);
-      if (e.hurtT > 0) return F.hurt[Math.min(2, Math.floor((0.2 - e.hurtT) / 0.2 * 3))];
-      if (e.banish > 0 || !heroRef || !heroRef.alive) return F.idle[Math.floor(clock * A.idle.fps + e.id) % A.idle.frames];
-      return F.walk[Math.floor(e.walkTime * A.walk.fps) % A.walk.frames];
+    // Nemico a fotogrammi: il fotogramma dipende da cosa sta facendo.
+    function enemyFrame(e, art) {
+      const F = art.set.frames, A = art.def.anims, D = C_ENEMY(e.type);
+      const span = (name, r, k) => F[name][Math.min(r[1], r[0] + Math.floor(Math.max(0, k) * (r[1] - r[0] + 1)))];
+      const loop = (name, t) => F[name][Math.floor(t * A[name].fps) % A[name].frames];
+      if (e.rise > 0 && A.rise) return span('rise', [0, A.rise.frames - 1], 1 - e.rise / D.rise);
+      const CL = D.melee;
+      if (CL && e.act === 'windup') return span('attack', A.attack.windup, 1 - e.actT / CL.windup);
+      if (CL && e.act === 'strike') return span('attack', A.attack.strike, 1 - e.actT / CL.strike);
+      if (CL && e.act === 'recover') return span('attack', A.attack.recover, 1 - e.actT / CL.recover);
+      if (A.throw && e.windup > 0) return span('throw', A.throw.windup, 1 - e.windup / D.ranged.windup);
+      if (A.throw && e.thrown > 0) return span('throw', [A.throw.strike[0], A.throw.recover[1]], 1 - e.thrown / 0.3);
+      if (e.hurtT > 0) return F.hurt[Math.min(A.hurt.frames - 1, Math.floor((0.2 - e.hurtT) / 0.2 * A.hurt.frames))];
+      if (A.idle && (e.banish > 0 || !heroRef || !heroRef.alive)) return loop('idle', clock + e.id * 0.37);
+      return loop(art.def.move, e.walkTime);
     }
-    function drawVampire(e) {
-      const fr = vampireFrame(e);
+    function drawFramed(e, art) {
+      const fr = enemyFrame(e, art), DEF = art.def;
       if (e.banish > 0) ctx.globalAlpha = Math.max(0, Math.min(1, e.banish * 2));
       ctx.save();
       ctx.translate(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2);
-      drawShadow(16, 5);
+      if (e.type === 'bat') ctx.globalAlpha *= 0.6;
+      drawShadow(DEF.shadow[0], DEF.shadow[1]);
       ctx.restore();
+      if (e.banish > 0) ctx.globalAlpha = Math.max(0, Math.min(1, e.banish * 2)); else ctx.globalAlpha = 1;
       let img = e.flash > 0 ? fr.flash : fr.img;
       // preavviso: lampeggia appena prima del colpo
-      if (e.act === 'windup' && e.actT < 0.16 && Math.floor(clock * 30) % 2 === 0) img = fr.red;
+      const redFlash = ((e.act === 'windup' && e.actT < 0.16) || (e.windup > 0 && e.windup < 0.16)) && Math.floor(clock * 30) % 2 === 0;
       // colpito: si schiaccia un attimo e trema durante la pausa d'impatto
       const sq = e.flash > 0.05;
       const jit = e.flash > 0 && gameRef && gameRef.hitstop > 0 ? (Math.floor(clock * 60) % 2 ? 1.5 : -1.5) : 0;
-      drawSprite(img, e.x + jit, e.y, e.facing, 0, VDEF.pivot.x, VDEF.pivot.y, sq ? 1.1 : 1, sq ? 0.92 : 1);
+      const bob = e.type === 'bat' ? Math.round(Math.sin(e.walkTime * 7) * 2) * 1.5 : 0;
+      drawSprite(img, e.x + jit, e.y, e.facing, bob, DEF.pivot.x, DEF.pivot.y, sq ? 1.1 : 1, sq ? 0.92 : 1);
+      if (redFlash) {
+        // preavviso: velo rosso sopra il nemico appena prima del colpo
+        const a = ctx.globalAlpha; ctx.globalAlpha = a * 0.55;
+        drawSprite(fr.red, e.x + jit, e.y, e.facing, bob, DEF.pivot.x, DEF.pivot.y);
+        ctx.globalAlpha = a;
+      }
       ctx.globalAlpha = 1;
     }
 
     function drawEnemy(e) {
-      if (e.type === 'vampire' && vampSet.ready) { drawVampire(e); return; }
+      const art = artOf(e.type);
+      if (art) { drawFramed(e, art); return; }
       const S = sprites[e.type] || sprites.vampire;
       const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 8 : e.type === 'hound' ? 16 : 12;   // fotogrammi al secondo
       let fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
@@ -832,8 +850,8 @@
       pixCache.set(canvas, l);
       return l;
     }
-    function disintegrate(p, fr) {
-      const k = RG.SPRITE_SCALE, P = VDEF.pivot;
+    function disintegrate(p, fr, P) {
+      const k = RG.SPRITE_SCALE;
       const budget = Math.max(0, 2600 - particles.length);
       const list = pixelsOf(fr.img, 3);
       const every = Math.max(1, Math.ceil(list.length / Math.max(1, budget)));
@@ -847,14 +865,15 @@
       }
     }
     function drawCorpse(p) {
-      if (p.enemy === 'vampire' && vampSet.ready) {
-        // cade all'indietro con i fotogrammi di morte; all'ultimo si sbriciola
-        const A = VDEF.anims.death, i = Math.min(A.frames - 1, Math.floor(p.t * A.fps));
-        const fr = vampSet.frames.death[i];
+      const art = artOf(p.enemy);
+      if (art) {
+        // cade con i fotogrammi di morte; all'ultimo si sbriciola
+        const A = art.def.anims.death, i = Math.min(A.frames - 1, Math.floor(p.t * A.fps));
+        const fr = art.set.frames.death[i], P = art.def.pivot;
         const slide = Math.min(1, p.t * 6) * 10;
         const x = p.x + (p.dx || 0) * slide, y = p.y + (p.dy || 0) * slide * 0.5;
-        if (!p.done && p.t >= p.life - 0.06) { p.done = true; disintegrate({ ...p, x, y }, fr); return; }
-        if (!p.done) drawSprite(p.t < 0.06 ? fr.flash : fr.img, x, y, p.facing, 0, VDEF.pivot.x, VDEF.pivot.y);
+        if (!p.done && p.t >= p.life - 0.06) { p.done = true; disintegrate({ ...p, x, y }, fr, P); return; }
+        if (!p.done) drawSprite(p.t < 0.06 ? fr.flash : fr.img, x, y, p.facing, 0, P.x, P.y);
         return;
       }
       // il nemico lampeggia, poi sprofonda e si sgretola in cenere
@@ -997,104 +1016,24 @@
           }
           case 'hitspark': {
             // scintilla d'impatto: nucleo bianco a rombo e raggi in croce che si staccano
-            const big = p.big ? 1.6 : 1;
+            // (disegnata riga per riga sulla griglia dei pixel: costa poco anche con tanti colpi)
+            const big = p.big ? 1.6 : 1, K = RG.SPRITE_SCALE;
             const len = (8 + k * 14) * big, core = (4 * (1 - k * 1.5)) * big, gap = k * 8 * big;
             const rays = p.rot ? [[0.707, 0.707], [-0.707, 0.707]] : [[1, 0], [0, 1]];
             if (p.big) rays.push(...(p.rot ? [[1, 0], [0, 1]] : [[0.707, 0.707], [-0.707, 0.707]]));
-            plot(p.x - len - 2, p.y - len - 2, p.x + len + 2, p.y + len + 2, (x, y) => {
-              const dx = x - p.x, dy = y - p.y;
-              if (core > 0 && Math.abs(dx) + Math.abs(dy) < core) return k < 0.3 ? '#ffffff' : '#fff0b0';
-              for (let j = 0; j < rays.length; j++) {
-                const [rx, ry] = rays[j];
-                const along = Math.abs(dx * rx + dy * ry), across = Math.abs(-dx * ry + dy * rx);
-                const L = j === 0 ? len : len * 0.7;
-                if (along > gap && along < L && across < 1.2 * (1 - along / L) + 0.4) return along < L * 0.5 ? '#ffffff' : '#ffd56b';
+            if (core > 0) {
+              ctx.fillStyle = k < 0.3 ? '#ffffff' : '#fff0b0';
+              for (let r = -core; r <= core; r += K) { const w = core - Math.abs(r); ctx.fillRect(snap(p.x - w), snap(p.y + r), snap(w * 2) + K, K); }
+            }
+            for (let j = 0; j < rays.length; j++) {
+              const [rx, ry] = rays[j], L = j === 0 ? len : len * 0.7;
+              for (let d = gap; d < L; d += K) {
+                ctx.fillStyle = d < L * 0.5 ? '#ffffff' : '#ffd56b';
+                const th = d < L * 0.4 && !k ? K * 2 : K;
+                ctx.fillRect(snap(p.x + rx * d), snap(p.y + ry * d), th, th);
+                ctx.fillRect(snap(p.x - rx * d), snap(p.y - ry * d), th, th);
               }
-              return null;
-            });
-            break;
-          }
-          case 'shock': {
-            // onda d'urto davanti al pugno, a pixel
-            const r = 4 + k * 22, a = 1 - k;
-            ctx.fillStyle = `rgba(255,226,130,${a})`;
-            for (let j = -5; j <= 5; j++) {
-              const ang = j / 5 * 1.1;
-              const x = p.x + p.f * Math.cos(ang) * r * 0.55, y = p.y + Math.sin(ang) * r;
-              ctx.fillRect(snap(x) - 0.75, snap(y) - 0.75, 1.5, 1.5);
             }
-            break;
-          }
-          case 'dust':
-            p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94;
-            ctx.fillStyle = `rgba(150,130,110,${0.45 * (1 - k)})`;
-            { const r = Math.round((2 + k * 5) / 0.75) * 0.75; ctx.fillRect(snap(p.x - r), snap(p.y - r * 0.6), r * 2, r * 1.2); }
-            break;
-          case 'spark':
-            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
-            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
-            ctx.globalAlpha = 1;
-            break;
-          case 'ash':
-            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.vx *= 0.98;
-            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
-            ctx.globalAlpha = 1;
-            break;
-          case 'mist':
-            p.x += p.vx * dt; p.y += p.vy * dt;
-            ctx.fillStyle = `rgba(140,90,190,${0.35 * (1 - k)})`;
-            ctx.beginPath(); ctx.arc(p.x, p.y, 6 + k * 14, 0, 7); ctx.fill();
-            break;
-          case 'burst': {
-            // esplosione dorata: anello, raggi e nucleo bianco
-            ctx.globalCompositeOperation = 'lighter';
-            const r = 6 + k * 16;
-            ctx.strokeStyle = `rgba(255,214,90,${0.9 * (1 - k)})`; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.ellipse(p.x - p.f * 4, p.y, r * 0.45, r, 0, 0, 7); ctx.stroke();
-            ctx.strokeStyle = `rgba(255,236,160,${1 - k})`; ctx.lineWidth = 2;
-            for (let j = 0; j < 8; j++) {
-              const a = p.rot + j * Math.PI / 4, l = (j % 2 ? 10 : 18) * (0.6 + k);
-              ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5);
-              ctx.lineTo(p.x + Math.cos(a) * l, p.y + Math.sin(a) * l); ctx.stroke();
-            }
-            ctx.fillStyle = `rgba(255,255,230,${1 - k})`;
-            ctx.beginPath(); ctx.arc(p.x, p.y, 7 * (1 - k * 0.6), 0, 7); ctx.fill();
-            ctx.globalCompositeOperation = 'source-over';
-            break;
-          }
-          case 'crackle': {
-            // piccola scarica a zig-zag
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = `rgba(255,214,90,${1 - k})`; ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            let cx = p.x, cy = p.y;
-            ctx.moveTo(cx, cy);
-            for (let j = 0; j < 4; j++) { cx += Math.sin(p.seed + j * 2.1) * 5; cy -= 3 + Math.cos(p.seed + j) * 2; ctx.lineTo(cx, cy); }
-            ctx.stroke();
-            ctx.globalCompositeOperation = 'source-over';
-            break;
-          }
-          case 'portal': {
-            // portale cremisi a terra: si apre, resta, si richiude
-            const o = k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) / 0.25 : 1;
-            ctx.fillStyle = `rgba(20,4,14,${0.85 * o})`;
-            ctx.beginPath(); ctx.ellipse(p.x, p.y, 44 * o, 22 * o, 0, 0, 7); ctx.fill();
-            ctx.strokeStyle = `rgba(220,40,90,${0.9 * o})`; ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.ellipse(p.x, p.y, 44 * o, 22 * o, 0, 0, 7); ctx.stroke();
-            ctx.strokeStyle = `rgba(255,140,180,${0.5 * o})`; ctx.lineWidth = 1.5;
-            ctx.beginPath(); ctx.ellipse(p.x, p.y, 36 * o, 17 * o, clock * 2, 0, 7); ctx.stroke();
-            if (Math.random() < 0.4) particles.push(mist(p.x, p.y - 6));
-            break;
-          }
-          case 'slash': {
-            // arco rosso del fendente
-            const a0 = Math.atan2(p.ay, p.ax);
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = `rgba(255,40,70,${0.9 * (1 - k)})`; ctx.lineWidth = 8 * (1 - k) + 2;
-            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, 50 + k * 20, a0 - 1.1, a0 + 1.1); ctx.stroke();
-            ctx.strokeStyle = `rgba(255,200,210,${0.8 * (1 - k)})`; ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, 48 + k * 20, a0 - 0.9, a0 + 0.9); ctx.stroke();
-            ctx.globalCompositeOperation = 'source-over';
             break;
           }
           case 'glint': {

@@ -109,3 +109,13 @@ Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel 
 - Ora **attacca con gli artigli** invece di far male toccandoti: si ferma, gli occhi e la mano si accendono di rosso (preavviso di 0,42 s, lampeggia appena prima), poi balza in avanti con un fendente a ventaglio (12 danni). Il colpo finale di Julius interrompe la carica. Numeri in `js/config.js` (`enemies.vampire.claw`).
 - Colpito si schiaccia e trema durante la pausa d'impatto; sconfitto cade all'indietro e poi **si sbriciola** pixel per pixel in cenere e braci.
 - I fotogrammi sono generati da `tools/vampiro.js` (pagina `tools/genera-vampiro.html` per vederli e scaricarli). Per sostituirli con quelli disegnati a mano basta rimpiazzare i PNG con lo stesso nome e la stessa tela.
+
+### Tutti i nemici alla risoluzione di Julius
+- Zombie, mastino, maggiordomo e pipistrello rifatti come il vampiro, con le loro mosse (PNG in `assets/sprites/<nemico>/`, configurazione in `js/animations.js`):
+  - **Zombie** (38 fotogrammi): fermo 4, passo zoppo 8, afferrata 9 (alza le braccia e le cala), emersione dal terreno 8, colpito 3, morte 6. Quando compare esce dalla terra in 0,9 s. Non fa più danno a contatto: afferra (14 danni, preavviso 0,6 s).
+  - **Mastino** (28): fermo 4, galoppo 8, balzo col morso 8, colpito 3, morte 5. Non fa più danno a contatto: si abbassa ringhiando (0,38 s) e salta a fauci aperte da 120 px (9 danni).
+  - **Maggiordomo** (28): fermo 4, passo 8, lancio dei coltelli 8 (carica con i coltelli a ventaglio dietro la testa), colpito 3, morte 5.
+  - **Pipistrello** (12): volo 6, colpito 2, morte 4. Fa ancora danno a contatto.
+- Tutti: preavviso con il lampo rosso sulla testa e un velo rosso appena prima del colpo; colpiti si schiacciano e tremano; sconfitti cadono e si sbriciolano. Il colpo finale della combo interrompe le cariche (anche il lancio del maggiordomo).
+- Attacchi corpo a corpo in `js/config.js` alla voce `melee` di ogni nemico (prima era `claw` per il vampiro).
+- Generatori: `tools/vampiro.js` e `tools/nemici.js`; `tools/genera-nemici.html` mostra tutti i fotogrammi e li scarica.

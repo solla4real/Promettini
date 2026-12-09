@@ -67,13 +67,20 @@ RG.ANIMATIONS = {
     },
   },
 
-  // Vampiro (nemico base). Fotogrammi generati da tools/vampiro.js con
-  // tools/genera-vampiro.html: si possono ritoccare o rifare a mano tenendo
-  // tela, nomi e piedi uguali. Se ne manca uno il gioco usa il vampiro piccolo
-  // disegnato dal codice. L'artigliata non va a tempo fisso: segue i tempi di
-  // js/config.js (enemies.vampire.claw): fotogrammi 0-3 durante il preavviso,
-  // 4-6 durante il colpo (4 = la scia degli artigli), 7-9 durante il recupero.
+  // ---------- nemici ----------
+  // Fotogrammi generati da tools/vampiro.js e tools/nemici.js con
+  // tools/genera-nemici.html: si possono ritoccare o rifare a mano tenendo
+  // tela, nomi e piedi uguali. Se ne manca uno il gioco usa per quel nemico lo
+  // sprite piccolo disegnato dal codice.
+  // Per ogni nemico: move = animazione di quando si sposta; chest = di quanti
+  // pixel del mondo alzare le scintille dei colpi; shadow = [larghezza, altezza]
+  // dell'ombra. Gli attacchi non vanno a tempo fisso: seguono i tempi di
+  // js/config.js (melee o ranged) e scorrono i fotogrammi indicati da
+  // windup (preavviso), strike (colpo) e recover (recupero).
+
+  // Vampiro: artigliata, 4 = la scia degli artigli.
   vampire: {
+    move: 'walk', chest: 26, shadow: [16, 5],
     path: 'assets/sprites/vampire/',
     frameW: 160, frameH: 144,
     pivot: { x: 70, y: 134 },
@@ -84,6 +91,61 @@ RG.ANIMATIONS = {
       hurt:   { frames: 3, fps: 16 },
       // poi il corpo si sbriciola in cenere (effetto del codice)
       death:  { frames: 5, fps: 14 },
+    },
+  },
+
+  // Zombie: afferrata a due mani (4 = scia delle braccia); rise = esce dal terreno.
+  zombie: {
+    path: 'assets/sprites/zombie/',
+    frameW: 160, frameH: 144, pivot: { x: 70, y: 134 },
+    move: 'walk', chest: 22, shadow: [16, 5],
+    anims: {
+      idle:   { frames: 4, fps: 5, loop: true },
+      walk:   { frames: 8, fps: 9, loop: true },
+      attack: { frames: 9, windup: [0, 3], strike: [4, 5], recover: [6, 8] },
+      rise:   { frames: 8 },
+      hurt:   { frames: 3, fps: 16 },
+      death:  { frames: 6, fps: 14 },
+    },
+  },
+
+  // Mastino: balzo col morso (3-4 in volo, 4 = morso con la scia).
+  hound: {
+    path: 'assets/sprites/hound/',
+    frameW: 160, frameH: 112, pivot: { x: 80, y: 104 },
+    move: 'run', chest: 10, shadow: [22, 6],
+    anims: {
+      idle:   { frames: 4, fps: 6, loop: true },
+      run:    { frames: 8, fps: 16, loop: true },
+      attack: { frames: 8, windup: [0, 2], strike: [3, 5], recover: [6, 7] },
+      hurt:   { frames: 3, fps: 16 },
+      death:  { frames: 5, fps: 12 },
+    },
+  },
+
+  // Maggiordomo: lancio dei coltelli. Il coltello parte all'inizio di strike (5).
+  butler: {
+    path: 'assets/sprites/butler/',
+    frameW: 160, frameH: 144, pivot: { x: 70, y: 134 },
+    move: 'walk', chest: 28, shadow: [16, 5],
+    anims: {
+      idle:   { frames: 4, fps: 5, loop: true },
+      walk:   { frames: 8, fps: 11, loop: true },
+      throw:  { frames: 8, windup: [0, 4], strike: [5, 5], recover: [6, 7] },
+      hurt:   { frames: 3, fps: 16 },
+      death:  { frames: 5, fps: 14 },
+    },
+  },
+
+  // Pipistrello: vola sempre, il punto dei piedi è l'ombra a terra.
+  bat: {
+    path: 'assets/sprites/bat/',
+    frameW: 96, frameH: 96, pivot: { x: 48, y: 92 },
+    move: 'fly', chest: 22, shadow: [8, 3],
+    anims: {
+      fly:    { frames: 6, fps: 16, loop: true },
+      hurt:   { frames: 2, fps: 16 },
+      death:  { frames: 4, fps: 12 },
     },
   },
 };
