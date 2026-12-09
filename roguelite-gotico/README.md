@@ -95,3 +95,17 @@ Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel 
 - Ogni PNG è 130×126 px, sfondo trasparente, con i piedi nel pixel (51, 114) e Julius che guarda a destra. Per sostituire un fotogramma basta sovrascrivere il file; per cambiarne il numero o la velocità si modifica `js/animations.js`.
 - La macchina a stati (`js/animator.js`) non lascia che idle o run interrompano il pugno o la sconfitta. Il pugno si può ripetere (raffica); la sconfitta resta sull'ultimo fotogramma.
 - Il fotogramma d'impatto dell'attacco (`impactFrame`) è anche il momento in cui la simulazione colpisce i nemici e fa la pausa d'impatto; il renderer aggiunge onda d'urto e scossa. La scritta "Sei caduto" arriva quando finisce l'animazione di sconfitta.
+
+## Grafica e animazioni, primo pezzo: pugni più scenici e vampiro rifatto
+
+### Attacco base di Julius
+- **Combo**: ogni 3 pugni di fila parte il **colpo finale** (danno ×1,6, spinta ×2,2, portata +15%, pausa d'impatto sempre). Se smetti di colpire per quasi mezzo secondo la combo riparte. Numeri in `js/config.js` (`hero.attack.finisher`).
+- Effetti di ogni pugno, tutti a pixel sulla griglia del gioco: scia dorata del braccio, taglio d'aria a mezzaluna davanti al pugno, schegge di luce, scintilla d'impatto a croce su ogni nemico colpito, spinta della telecamera nella direzione del colpo.
+- Colpo finale: due sagome dorate di scia, **onda solare** (anello con otto raggi), lampo chiaro con linee di velocità (si toglie con `effects.flash: false`), numeri del danno più grandi con "!", scossa più forte.
+- Contatore **COLPI** a destra dal quinto colpo a segno di fila.
+
+### Vampiro rifatto
+- Disegnato alla stessa risoluzione di Julius (prima era a metà): 32 fotogrammi in `assets/sprites/vampire/` (tela 160×144, piedi al pixel 70,134): fermo 6, passo 8, artigliata 10 (4 di preavviso, 3 di colpo con la scia degli artigli, 3 di recupero), colpito 3, morte 5.
+- Ora **attacca con gli artigli** invece di far male toccandoti: si ferma, gli occhi e la mano si accendono di rosso (preavviso di 0,42 s, lampeggia appena prima), poi balza in avanti con un fendente a ventaglio (12 danni). Il colpo finale di Julius interrompe la carica. Numeri in `js/config.js` (`enemies.vampire.claw`).
+- Colpito si schiaccia e trema durante la pausa d'impatto; sconfitto cade all'indietro e poi **si sbriciola** pixel per pixel in cenere e braci.
+- I fotogrammi sono generati da `tools/vampiro.js` (pagina `tools/genera-vampiro.html` per vederli e scaricarli). Per sostituirli con quelli disegnati a mano basta rimpiazzare i PNG con lo stesso nome e la stessa tela.

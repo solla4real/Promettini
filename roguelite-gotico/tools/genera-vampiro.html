@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Genera fotogrammi del Vampiro</title>
+<style>body{background:#1a1424;color:#eee;font:14px sans-serif} canvas{image-rendering:pixelated;background:#2a2238;margin:2px}</style></head>
+<body>
+<p>Fotogrammi del Vampiro generati da tools/vampiro.js (ingranditi ×3). Con il pulsante si scaricano i PNG da mettere in assets/sprites/vampire/.</p>
+<button id="dl">Scarica i PNG</button>
+<div id="out"></div>
+<script>window.RG = {};</script>
+<script src="../js/pixelart.js"></script>
+<script src="vampiro.js"></script>
+<script>
+  const G = RG.VAMPIRE_GEN, frames = {};
+  const out = document.getElementById('out');
+  for (const [name, poses] of Object.entries(G.anims)) {
+    const row = document.createElement('div'); row.innerHTML = `<b>${name}</b> (${poses.length})<br>`;
+    frames[name] = poses.map((p) => G.draw(p).toCanvas(false));
+    for (const c of frames[name]) {
+      const big = document.createElement('canvas'); big.width = c.width * 3; big.height = c.height * 3;
+      const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, big.width, big.height);
+      row.appendChild(big);
+    }
+    out.appendChild(row);
+  }
+  window.vampireFrames = frames;
+  document.getElementById('dl').onclick = () => {
+    for (const [name, list] of Object.entries(frames)) list.forEach((c, i) => {
+      const a = document.createElement('a'); a.download = `${name}_${i}.png`; a.href = c.toDataURL('image/png'); a.click();
+    });
+  };
+</script>
+</body></html>

@@ -6,6 +6,8 @@ const pctOf = (v) => Math.round(v * 100);   // 0.15 → 15 (per i testi)
 
 RG.CONFIG = {
   world: { w: 2400, h: 2400 },
+  // Effetti: flash = lampo e linee di velocità del colpo finale (false per toglierli)
+  effects: { flash: true },
 
   hero: {
     name: 'Julius GoldSun',
@@ -23,6 +25,16 @@ RG.CONFIG = {
       knockback: 170,
       hitstop: 0.03,         // pausa d'impatto quando il pugno va a segno (s)
       hitstopEvery: 0.4,     // al massimo una pausa ogni 0,4 s, per non rallentare le raffiche
+      // Combo: ogni `every` pugni di fila parte il colpo finale, più forte e
+      // più scenico (onda solare, lampo, scossa). Si azzera se smetti di colpire.
+      finisher: {
+        every: 3,
+        damageMult: 1.6,
+        knockbackMult: 2.2,
+        rangeMult: 1.15,
+        hitstop: 0.075,       // pausa d'impatto del colpo finale (sempre, se va a segno)
+        comboWindow: 0.45,    // secondi senza pugni dopo cui la combo ricomincia
+      },
     },
   },
 
@@ -33,8 +45,21 @@ RG.CONFIG = {
       radius: 13,
       speed: 92,
       hp: 36,
-      contactDamage: 12,
+      contactDamage: 0,        // non fa danno toccandoti: attacca con gli artigli
       contactCooldown: 0.8,
+      // Artigliata: si ferma e si carica (preavviso: occhi e mano rossi),
+      // poi balza in avanti con un fendente a ventaglio, poi recupera.
+      claw: {
+        trigger: 58,           // distanza dall'eroe a cui inizia l'attacco
+        reach: 54,             // portata del fendente dal centro del vampiro
+        halfArc: 1.0,          // mezzo angolo del ventaglio (radianti)
+        windup: 0.42,
+        strike: 0.12,
+        recover: 0.42,
+        cooldown: 1.1,
+        lunge: 260,            // velocità del balzo durante il colpo (px/s)
+        damage: 12,
+      },
       xp: 2,
       coin: { chance: 0.35, value: 1 },  // probabilità di lasciare una moneta e quanto vale
     },

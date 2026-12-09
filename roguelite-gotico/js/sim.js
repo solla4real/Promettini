@@ -331,6 +331,7 @@
       kx: 0, ky: 0, facing: 1, contactCd: 0, flash: 0, walkTime: Math.random() * 10,
       throwCd: d.ranged ? d.ranged.every * (0.5 + Math.random() * 0.6) : 0, windup: 0,
       strafe: Math.random() < 0.5 ? -1 : 1, banish: 0,
+      act: null, actT: 0, clawCd: Math.random() * 0.6, aimX: 1, aimY: 0, hurtT: 0, lastFin: false,
     };
   }
 
@@ -481,7 +482,12 @@
       h.attacking = dur; h.attackDur = dur;
       h.impactAt = T.impact * dur / T.duration; h.impactDone = false;
       h.punchCount++;
-      s.events.push({ type: 'attackStart', n: h.punchCount, dur, speed: T.duration / dur });
+      // combo: dopo una pausa ricomincia da capo; ogni `every` pugni il colpo finale
+      const F = H.attack.finisher;
+      h.combo = (s.time - (h.lastPunchAt == null ? -9 : h.lastPunchAt) > h.st.cooldown + F.comboWindow) ? 1 : (h.combo || 0) + 1;
+      h.lastPunchAt = s.time;
+      h.finisher = h.combo % F.every === 0;
+      s.events.push({ type: 'attackStart', n: h.punchCount, dur, speed: T.duration / dur, fin: h.finisher, combo: h.combo });
     }
     if (h.attackDur > 0 && !h.impactDone && h.attackDur - h.attacking >= h.impactAt - 1e-6) {
       h.impactDone = true;
@@ -490,12 +496,13 @@
   }
 
   function punch(s) {
-    const h = s.hero, A = C.hero.attack;
-    const dmg = Math.round(h.st.damage), range = h.st.range;
+    const h = s.hero, A = C.hero.attack, F = A.finisher, fin = !!h.finisher;
+    const dmg = Math.round(h.st.damage * (fin ? F.damageMult : 1)), range = h.st.range * (fin ? F.rangeMult : 1);
+    const kbHit = A.knockback * (fin ? F.knockbackMult : 1);
     const cosArc = Math.cos(A.halfArc);
     let hits = 0;
     const px = h.x + h.aimX * 26, py = h.y + h.aimY * 26;
-    s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount, reach: range / A.range });
+    s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount, reach: range / A.range, fin });
     for (const e of s.enemies) {
       const dx = e.x - h.x, dy = e.y - h.y;
       const d = Math.hypot(dx, dy);
@@ -506,8 +513,11 @@
       s.damageDealt += dmg;
       e.flash = 0.1;
       const nx = d > 0 ? dx / d : h.aimX, ny = d > 0 ? dy / d : h.aimY;
-      e.kx += nx * A.knockback; e.ky += ny * A.knockback;
-      s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg });
+      e.kx += nx * kbHit; e.ky += ny * kbHit;
+      e.hurtT = 0.2; e.lastFin = fin;
+      // il colpo finale interrompe la carica dell'artigliata
+      if (fin && e.act === 'windup') { e.act = null; e.clawCd = 0.5; }
+      s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg, fin, ax: nx, ay: ny, enemy: e.type, id: e.id });
       hits++;
     }
     const b = s.boss;
@@ -516,17 +526,19 @@
       if (d - b.r <= range && (d <= h.r + b.r || (dx * h.aimX + dy * h.aimY) / d >= cosArc)) {
         if (bossVulnerable(b)) {
           b.hp -= dmg; s.damageDealt += dmg; b.flash = 0.1;
-          const kb = A.knockback * b.def.knockbackTaken;
+          const kb = kbHit * b.def.knockbackTaken;
           b.kx += dx / d * kb; b.ky += dy / d * kb;
-          s.events.push({ type: 'hit', x: b.x + (h.x - b.x) * 0.3, y: b.y - 60, amount: dmg, boss: true });
+          s.events.push({ type: 'hit', x: b.x + (h.x - b.x) * 0.3, y: b.y - 60, amount: dmg, boss: true, fin, ax: dx / d, ay: dy / d });
         } else s.events.push({ type: 'blocked', x: b.x, y: b.y - 50 });
         hits++;
       }
     }
     // pausa d'impatto: il mondo si ferma un istante quando il pugno va a segno
-    if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
+    if (hits > 0 && fin) { s.hitstop = F.hitstop; s.lastHitstop = s.time; }
+    else if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
       s.hitstop = A.hitstop; s.lastHitstop = s.time;
     }
+    if (hits > 0) s.events.push({ type: 'punchHit', x: px, y: py, ax: h.aimX, ay: h.aimY, fin, hits });
   }
 
   // ---------- ondate ----------
@@ -682,14 +694,41 @@
           if (e.throwCd <= 0 && dist >= 460) e.throwCd = 0.3;
         }
       }
+      e.hurtT = Math.max(0, e.hurtT - dt);
+      const CL = d.claw;
+      if (CL) {
+        // artigliata: preavviso fermo, balzo col fendente, recupero
+        e.clawCd -= dt;
+        if (e.act) {
+          e.actT -= dt;
+          sp = 0;
+          if (e.act === 'strike') { ux = e.aimX; uy = e.aimY; sp = CL.lunge; }
+          if (e.actT <= 0) {
+            if (e.act === 'windup') {
+              e.act = 'strike'; e.actT = CL.strike;
+              s.events.push({ type: 'enemyStrike', x: e.x, y: e.y, ax: e.aimX, ay: e.aimY, facing: e.facing, id: e.id });
+              // il fendente: colpisce se l'eroe è nel ventaglio davanti
+              const hx = h.x - e.x, hy = h.y - e.y, hd = Math.hypot(hx, hy) || 1;
+              if (hd - h.r <= CL.reach + 14 && (hx * e.aimX + hy * e.aimY) / hd >= Math.cos(CL.halfArc))
+                hurtHero(s, CL.damage, e.x, e.y);
+            } else if (e.act === 'strike') { e.act = 'recover'; e.actT = CL.recover; }
+            else { e.act = null; e.clawCd = CL.cooldown * (0.8 + s.rng() * 0.4); }
+          }
+        } else if (e.clawCd <= 0 && dist < CL.trigger && h.alive) {
+          e.act = 'windup'; e.actT = CL.windup; sp = 0;
+          e.aimX = dx / dist; e.aimY = dy / dist;
+          e.facing = dx >= 0 ? 1 : -1;
+          s.events.push({ type: 'enemyWindup', x: e.x, y: e.y, id: e.id });
+        }
+      }
       e.x += (ux * sp + e.kx) * dt;
       e.y += (uy * sp + e.ky) * dt;
       e.kx *= damp; e.ky *= damp;
-      if (Math.abs(dx) > 2) e.facing = dx > 0 ? 1 : -1;
+      if (Math.abs(dx) > 2 && !e.act) e.facing = dx > 0 ? 1 : -1;
       e.walkTime += dt * (sp > 1 ? 1 : 0.35);
       e.contactCd = Math.max(0, e.contactCd - dt);
 
-      if (dist < e.r + h.r + 2 && e.contactCd <= 0 && h.invuln <= 0) {
+      if (d.contactDamage > 0 && dist < e.r + h.r + 2 && e.contactCd <= 0 && h.invuln <= 0) {
         if (hurtHero(s, d.contactDamage, e.x, e.y)) e.contactCd = d.contactCooldown;
       }
     }
@@ -715,7 +754,7 @@
       const def = C.enemies[e.type];
       dropGem(s, e.x, e.y, def.xp);
       if (def.coin && s.rng() < def.coin.chance) dropCoin(s, e.x + 6, e.y + 2, def.coin.value);
-      s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type });
+      s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type, fin: e.lastFin, kx: e.kx, ky: e.ky });
     }
   }
 

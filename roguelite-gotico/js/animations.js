@@ -66,4 +66,24 @@ RG.ANIMATIONS = {
       charge: { frames: 8,  impactFrame: 6 },
     },
   },
+
+  // Vampiro (nemico base). Fotogrammi generati da tools/vampiro.js con
+  // tools/genera-vampiro.html: si possono ritoccare o rifare a mano tenendo
+  // tela, nomi e piedi uguali. Se ne manca uno il gioco usa il vampiro piccolo
+  // disegnato dal codice. L'artigliata non va a tempo fisso: segue i tempi di
+  // js/config.js (enemies.vampire.claw): fotogrammi 0-3 durante il preavviso,
+  // 4-6 durante il colpo (4 = la scia degli artigli), 7-9 durante il recupero.
+  vampire: {
+    path: 'assets/sprites/vampire/',
+    frameW: 160, frameH: 144,
+    pivot: { x: 70, y: 134 },
+    anims: {
+      idle:   { frames: 6, fps: 8, loop: true },
+      walk:   { frames: 8, fps: 12, loop: true },
+      attack: { frames: 10, windup: [0, 3], strike: [4, 6], recover: [7, 9] },
+      hurt:   { frames: 3, fps: 16 },
+      // poi il corpo si sbriciola in cenere (effetto del codice)
+      death:  { frames: 5, fps: 14 },
+    },
+  },
 };
