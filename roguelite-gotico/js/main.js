@@ -23,8 +23,13 @@
 
   function say(text, color) { msg = { text, color: color || '#f0e6ff', t: 0 }; }
 
-  function newRun() {
-    state = RG.sim.newGame(null, RG.meta.perks(meta));   // nuova zona generata a caso
+  // Partenze di prova per i test: index.html#boss (subito prima del boss,
+  // con 14 livelli) e index.html#zona2 (direttamente nella Magione).
+  const testStart = { '#boss': 'boss', '#zona2': 'zona2' }[location.hash] || null;
+
+  function newRun(start) {
+    start = start || testStart;
+    state = RG.sim.newGame(null, RG.meta.perks(meta), start ? { start } : null);   // nuova zona generata a caso
     acc = 0;
     screen = 'game';
   }
@@ -48,6 +53,8 @@
   function activate(id) {
     if (!id) return;
     if (id === 'play') { newRun(); return; }
+    if (id === 'test:boss') { newRun('boss'); return; }
+    if (id === 'test:zona2') { newRun('zona2'); return; }
     if (id === 'shop') { openShop(); return; }
     if (id === 'refund') {
       if (RG.meta.spent(meta) === 0) { say('Non c\'è niente da rimborsare'); return; }
@@ -114,8 +121,10 @@
         // le monete della partita vanno in banca subito, anche se si chiude la pagina
         state.banked = true;
         const coins = Math.floor(state.coins);
-        RG.meta.bank(meta, { coins, time: state.time, kills: state.kills });
-        lastRun = { coins, time: state.time, kills: state.kills };
+        const bosses = [];
+        for (const i in state.bossDone) if (RG.CONFIG.zones[i].boss) bosses.push(RG.CONFIG.zones[i].boss);
+        RG.meta.bank(meta, { coins, time: state.time, kills: state.kills, zone: state.zoneIndex + 1, bosses });
+        lastRun = { coins, time: state.time, kills: state.kills, zone: state.zoneIndex + 1 };
       }
       RG.sim.step(state, cmd, dt);
       if (cmd.confirm && RG.sim.canRestart(state)) toTitle();
@@ -136,12 +145,15 @@
       levelUpOpen = 0;
       acc += dt;
       // il level up ferma il tempo a metà di un passo: i passi restanti si scartano
-      while (acc >= STEP && state.mode === 'playing') { RG.sim.step(state, cmd, STEP); acc -= STEP; }
+      while (acc >= STEP && (state.mode === 'playing' || state.mode === 'transition')) { RG.sim.step(state, cmd, STEP); acc -= STEP; }
     }
     const ui = { screen, selected, focus, meta, msg, refundArmed, lastRun };
     renderer.draw(state, input.view(), ui, dt);
     requestAnimationFrame(frame);
   }
+
+  // accesso allo stato per i test automatici (nessun effetto sul gioco)
+  RG.debug = { get state() { return state; }, get screen() { return screen; }, newRun };
 
   document.addEventListener('visibilitychange', () => { last = performance.now(); acc = 0; });
   requestAnimationFrame(frame);

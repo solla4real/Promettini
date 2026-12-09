@@ -15,7 +15,7 @@
   }
 
   function fresh() {
-    return { coins: 0, levels: {}, runs: 0, bestTime: 0, bestKills: 0 };
+    return { coins: 0, levels: {}, runs: 0, bestTime: 0, bestKills: 0, bossKills: {}, bestZone: 1 };
   }
 
   const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -28,6 +28,10 @@
     d.runs = count(raw.runs);
     d.bestTime = count(raw.bestTime);
     d.bestKills = count(raw.bestKills);
+    d.bestZone = Math.max(1, count(raw.bestZone));
+    // boss battuti almeno una volta, per id (servirà alle imprese)
+    if (raw.bossKills && typeof raw.bossKills === 'object')
+      for (const id in RG.CONFIG.bosses) { const n = count(raw.bossKills[id]); if (n) d.bossKills[id] = n; }
     if (raw.levels && typeof raw.levels === 'object') {
       for (const it of S().items) {
         const lv = count(raw.levels[it.id]);
@@ -116,6 +120,8 @@
     d.runs++;
     d.bestTime = Math.max(d.bestTime, count(run.time));
     d.bestKills = Math.max(d.bestKills, count(run.kills));
+    d.bestZone = Math.max(d.bestZone, count(run.zone) || 1);
+    for (const id of run.bosses || []) d.bossKills[id] = (d.bossKills[id] || 0) + 1;
     save(meta);
   }
 

@@ -169,17 +169,24 @@
     for (const [x, y] of add) this.set(x, y, c);
   };
 
+  const rgbCache = {};
+  function rgb(c) {
+    let v = rgbCache[c];
+    if (!v) v = rgbCache[c] = [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+    return v;
+  }
   PB.prototype.toCanvas = function (flash) {
     const c = document.createElement('canvas');
     c.width = this.w; c.height = this.h;
     const g = c.getContext('2d');
-    for (let y = 0; y < this.h; y++)
-      for (let x = 0; x < this.w; x++) {
-        const p = this.px[y * this.w + x];
-        if (!p) continue;
-        g.fillStyle = flash ? '#ffffff' : p;
-        g.fillRect(x, y, 1, 1);
-      }
+    const img = g.createImageData(this.w, this.h), d = img.data;
+    for (let i = 0; i < this.px.length; i++) {
+      const p = this.px[i];
+      if (!p) continue;
+      const v = flash ? [255, 255, 255] : rgb(p);
+      d[i * 4] = v[0]; d[i * 4 + 1] = v[1]; d[i * 4 + 2] = v[2]; d[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
     return c;
   };
 
