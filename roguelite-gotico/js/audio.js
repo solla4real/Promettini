@@ -58,10 +58,10 @@
     sfxBus = ctx.createGain(); sfxBus.connect(master);
     // riverbero da chiesa: risposta all'impulso fatta di rumore che si spegne
     reverb = ctx.createConvolver();
-    const len = Math.floor(ctx.sampleRate * 2.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    const len = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
       const d = ir.getChannelData(c);
-      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
     }
     reverb.buffer = ir;
     revSend = ctx.createGain(); revSend.gain.value = 0.32;
@@ -94,6 +94,10 @@
   });
   // M: audio sì / no, da qualsiasi schermata
   window.addEventListener('keydown', (e) => { if (e.code === 'KeyM' && !e.repeat) toggleMute(); });
+
+  // Sui telefoni ogni nota usa meno oscillatori (unisono ridotto), così l'audio non scatta.
+  const LITE = 'ontouchstart' in window || (navigator.hardwareConcurrency || 8) <= 4;
+  const UNI3 = LITE ? [0, 7] : [-9, 0, 8];       // stonature dell'unisono (cent)
 
   // ---------- note ----------
   const NAMES_ = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -165,8 +169,9 @@
     harpsi(n, t, d, v, bus) {
       const g = ctx.createGain(), lp = filt('lowpass', 5200, 1.5);
       lp.frequency.setValueAtTime(5200, t); lp.frequency.exponentialRampToValueAtTime(900, t + 0.35);
-      env(g, t, 0.003, v, 0.28, 0.0001);
-      osc('sawtooth', hz(n), t, t + 1.2, lp); osc('square', hz(n + 12), t, t + 1.2, lp, 4);
+      env(g, t, 0.003, v, 0.2, 0.0001);
+      osc('sawtooth', hz(n), t, t + 0.9, lp);
+      if (!LITE) osc('square', hz(n + 12), t, t + 0.9, lp, 4);
       lp.connect(g); out(g, bus, 0.35);
     },
     // organo da chiesa: canne sovrapposte, suono tenuto
@@ -182,7 +187,7 @@
     pad(n, t, d, v, bus) {
       const g = ctx.createGain(), lp = filt('lowpass', 1300, 0.7);
       env(g, t, Math.min(0.5, d * 0.4), v, 0.6, v * 0.8, t + d);
-      for (const dt of [-9, 0, 8]) osc('sawtooth', hz(n), t, t + d + 0.5, lp, dt);
+      for (const dt of UNI3) osc('sawtooth', hz(n), t, t + d + 0.5, lp, dt);
       lp.connect(g); out(g, bus, 0.6);
     },
     // basso: quadra filtrata più sub
@@ -205,7 +210,7 @@
     bell(n, t, d, v, bus) {
       const g = ctx.createGain();
       env(g, t, 0.002, v, 0.5, 0.0001);
-      osc('sine', hz(n), t, t + 2, g);
+      osc('sine', hz(n), t, t + 1.6, g);
       const h = ctx.createGain(); h.gain.setValueAtTime(0.4, t); h.gain.exponentialRampToValueAtTime(0.001, t + 0.6); h.connect(g);
       osc('sine', hz(n) * 2.76, t, t + 1, h);
       out(g, bus, 0.55);
@@ -246,7 +251,7 @@
     },
     hat(t, v, bus, open) {
       const g = ctx.createGain(); env(g, t, 0.001, v, open ? 0.08 : 0.018, 0.0001);
-      const hp = filt('highpass', 7500); noise(t, t + 0.3, hp); hp.connect(g); out(g, bus, 0.05);
+      const hp = filt('highpass', 7500); noise(t, t + (open ? 0.45 : 0.12), hp); hp.connect(g); out(g, bus, 0.05);
     },
     tom(t, v, bus, f) {
       const g = ctx.createGain(); env(g, t, 0.002, v, 0.12, 0.0001);
@@ -255,7 +260,7 @@
     },
     crash(t, v, bus) {
       const g = ctx.createGain(); env(g, t, 0.002, v, 0.45, 0.0001);
-      const hp = filt('highpass', 4200); noise(t, t + 2, hp); hp.connect(g); out(g, bus, 0.4);
+      const hp = filt('highpass', 4200); noise(t, t + 1.6, hp); hp.connect(g); out(g, bus, 0.4);
     },
     // ticchettio di pendolo
     tick(t, v, bus, hi) {
@@ -305,7 +310,7 @@
     'G5 - Eb5 - C5 - | D5 - B4 - G4 - | C5 D5 Eb5 - G5 - | Ab5 - - - G5 - |' +
     'F5 - Ab5 - C5 - | D5 - F5 - Ab4 - | G4 - B4 D5 F5 - | Eb5 - - - C5 - ', 2);
 
-  const TRACKS = {
+  const GOTHIC = {
     title: {
       bpm: 84, meter: 3, gain: 1.8,
       play(step, t, p) {
@@ -393,6 +398,249 @@
     },
   };
 
+
+  // ---------- band rock "da sigla" ----------
+  // Chitarre distorte, basso slap, ottoni e coro: lo stile delle sigle degli
+  // anime d'azione. Melodie e riff sono originali, scritti qui sotto.
+  let distCurve = null;
+  function shaper() {
+    if (!distCurve) {
+      distCurve = new Float32Array(1024);
+      for (let i = 0; i < 1024; i++) distCurve[i] = Math.tanh((i / 1023 * 2 - 1) * 5);
+    }
+    const w = ctx.createWaveShaper(); w.curve = distCurve; w.oversample = LITE ? 'none' : '2x';
+    return w;
+  }
+  Object.assign(INST, {
+    // accordo di potenza distorto (tonica, quinta, ottava); mute = stoppato col palmo
+    guitar(n, t, d, v, bus, mute) {
+      const pre = ctx.createGain(), ws = shaper(), hp = filt('highpass', 110), lp = filt('lowpass', mute ? 1100 : 3600, 0.9), g = ctx.createGain();
+      pre.gain.value = 0.8;
+      if (mute) env(g, t, 0.003, v, 0.045, 0.0001);
+      else env(g, t, 0.004, v, 0.6, v * 0.75, t + d);
+      const end = mute ? t + d + 0.22 : t + d + 0.35;
+      for (const [iv, dt] of (LITE ? [[0, -6], [7, 5]] : [[0, -6], [7, 5], [12, 3]])) osc('sawtooth', hz(n + iv), t, end, pre, dt);
+      pre.connect(ws); ws.connect(hp); hp.connect(lp); lp.connect(g); out(g, bus, 0.12);
+    },
+    // chitarra solista: attacco scivolato, vibrato, distorsione
+    gtrLead(n, t, d, v, bus) {
+      const pre = ctx.createGain(), ws = shaper(), lp = filt('lowpass', 3800, 1), g = ctx.createGain();
+      pre.gain.value = 0.7;
+      env(g, t, 0.008, v, 0.4, v * 0.85, t + d);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = 6; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(d > 0.25 ? 22 : 0, t + Math.min(d, 0.3));
+      lfo.connect(lg); lfo.start(t); lfo.stop(t + d + 0.4);
+      for (const [type, dt] of (LITE ? [['sawtooth', 0]] : [['sawtooth', 0], ['square', 7]])) {
+        const o = osc(type, hz(n), t, t + d + 0.4, pre, dt);
+        o.detune.setValueAtTime(dt - 90, t); o.detune.linearRampToValueAtTime(dt, t + 0.035);
+        lg.connect(o.detune);
+      }
+      pre.connect(ws); ws.connect(lp); lp.connect(g); out(g, bus, 0.3);
+    },
+    // basso slap: pollice (tonica) e "pop" (corda tirata, più brillante)
+    slap(n, t, d, v, bus, pop) {
+      const g = ctx.createGain(), lp = filt('lowpass', 2000, 5);
+      lp.frequency.setValueAtTime(pop ? 4200 : 2400, t); lp.frequency.exponentialRampToValueAtTime(320, t + 0.14);
+      env(g, t, 0.002, v, 0.1, v * 0.3, t + Math.max(0.06, d));
+      osc('square', hz(n), t, t + d + 0.3, lp);
+      if (!LITE) osc('sawtooth', hz(n), t, t + d + 0.3, lp, 5);
+      const s = ctx.createGain(); s.gain.value = 0.9; s.connect(g); osc('sine', hz(n), t, t + d + 0.3, s);
+      lp.connect(g);
+      const cg = ctx.createGain(); env(cg, t, 0.001, v * (pop ? 0.7 : 0.35), 0.008, 0.0001);
+      const hp = filt('highpass', pop ? 2500 : 1200); noise(t, t + 0.04, hp); hp.connect(cg);
+      out(g, bus, 0.05); out(cg, bus, 0);
+    },
+    // sezione di ottoni: seghe con il filtro che si apre di colpo
+    brass(n, t, d, v, bus) {
+      const g = ctx.createGain(), lp = filt('lowpass', 600, 1.5);
+      lp.frequency.setValueAtTime(500, t); lp.frequency.linearRampToValueAtTime(3200, t + 0.05);
+      lp.frequency.setTargetAtTime(1700, t + 0.06, 0.15);
+      env(g, t, 0.025, v, 0.2, v * 0.75, t + d);
+      for (const dt of UNI3) osc('sawtooth', hz(n), t, t + d + 0.4, lp, dt);
+      lp.connect(g); out(g, bus, 0.35);
+    },
+    // coro "aah": seghe con vibrato filtrate sulla vocale
+    choir(n, t, d, v, bus) {
+      const g = ctx.createGain(), bp = filt('bandpass', 850, 0.9), lp = filt('lowpass', 2600);
+      env(g, t, 0.15, v, 0.5, v * 0.85, t + d);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 5; lg.gain.value = 12;
+      lfo.connect(lg); lfo.start(t); lfo.stop(t + d + 0.6);
+      for (const dt of UNI3) { const o = osc('sawtooth', hz(n), t, t + d + 0.6, bp, dt); lg.connect(o.detune); }
+      bp.connect(lp); lp.connect(g); out(g, bus, 0.7);
+    },
+  });
+
+  // Canzone a sezioni: ogni sezione ha battute, accordi, melodia (a crome),
+  // stile (come suona la band) e tonalità (key, in semitoni).
+  function song(def) {
+    let total = 0;
+    const secs = def.sections.map((s) => {
+      const o = Object.assign({}, s, { m: s.mel ? melody(s.mel, 2) : null, start: total });
+      total += s.bars;
+      return o;
+    });
+    return {
+      bpm: def.bpm, meter: 4, gain: def.gain,
+      play(step, t, p) {
+        const barAbs = Math.floor(step / 16) % total, pos = step % 16;
+        const sec = secs.find((s) => barAbs >= s.start && barAbs < s.start + s.bars);
+        const bi = barAbs - sec.start, hot = p.intensity > 0.5;
+        const key = (sec.key || 0) + (hot && def.rageKey ? def.rageKey : 0);
+        const c = chord(sec.chords[bi % sec.chords.length]);
+        c.root += key;
+        const mm = sec.m ? sec.m.map[(bi * 16 + pos) % sec.m.len] : null;
+        rockBand(sec.style, { c, pos, bi, bars: sec.bars, t, s: p.s16, b: p.bus, hot, last: bi === sec.bars - 1,
+          m: mm ? { n: mm.n + key, len: mm.len } : null });
+      },
+    };
+  }
+
+  function rockBand(style, x) {
+    const { c, pos, bi, t, s, b, m, hot, last } = x;
+    const gr = c.root - (c.root >= 52 ? 12 : 0);          // tonica della chitarra (Mi2-Re#3)
+    const br = c.root - 12;                                // tonica del basso
+    const triad = c.iv.slice(0, 3);
+    const beat = pos % 4 === 0;
+    switch (style) {
+      case 'intro':     // riff all'unisono: ottoni sopra, chitarre che seguono il ritmo
+      case 'riff': {
+        if (style === 'riff') {
+          const k = hot ? pos % 2 === 0 : [0, 2, 3, 8, 10, 11].includes(pos);
+          if (k) DRUM.kick(t, 0.55, b);
+          if (pos === 4 || pos === 12) DRUM.snare(t, 0.24, b);
+          DRUM.hat(t, 1.5 * (pos % 2 ? 0.015 : 0.035), b);
+          if (pos === 0 && bi % 4 === 0) DRUM.crash(t, 0.1, b);
+          // chitarre stoppate a sedicesimi con accenti aperti
+          if (pos === 0 || pos === 6 || pos === 12) INST.guitar(gr, t, s * (pos === 12 ? 3.5 : 5.5), 0.09, b);
+          else INST.guitar(gr, t, s, 0.07, b, true);
+          INST.slap(br, t, s * 0.8, pos % 4 === 0 ? 0.16 : 0.1, b, false);
+          if (pos === 0) for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15.5, 0.022, b);
+        } else {
+          if (m) { INST.guitar(m.n - 24, t, m.len * s * 0.95, 0.1, b); DRUM.kick(t, 0.5, b); }
+          if (pos === 4 || pos === 12) DRUM.snare(t, 0.24, b);
+          if (pos % 2 === 0) DRUM.hat(t, 1.5 * (0.035), b, pos % 4 === 2);
+          if (pos === 0 && bi % 2 === 0) DRUM.crash(t, 0.12, b);
+          if (m) INST.slap(m.n - 36, t, m.len * s * 0.8, 0.16, b, false);
+          if (last && pos >= 8 && pos % 2 === 0) DRUM.tom(t, 0.3, b, 240 - (pos - 8) * 18);
+        }
+        if (m) INST.brass(m.n, t, m.len * s * 0.9, 0.07, b);
+        break;
+      }
+      case 'verse':     // strofa funky: slap e chitarra che punge in levare
+      case 'groove': {
+        if (pos === 0 || pos === 7 || pos === 10) DRUM.kick(t, 0.5, b);
+        if (pos === 4 || pos === 12) DRUM.snare(t, 0.22, b);
+        if (pos === 14 || pos === 15) DRUM.snare(t, 0.05, b);
+        DRUM.hat(t, 1.5 * (pos % 2 ? 0.015 : 0.035), b, pos === 6);
+        const slapAt = { 0: [0, false], 3: [12, true], 6: [0, false], 7: [0, false], 8: [0, false], 10: [12, true], 11: [7, false], 14: [10, true] };
+        const sl = slapAt[pos];
+        if (sl) INST.slap(br + sl[0], t, s * (pos === 0 ? 1.6 : 0.8), sl[1] ? 0.13 : 0.17, b, sl[1]);
+        if (pos === 2 || pos === 6 || pos === 10 || pos === 14) INST.guitar(gr, t, s, 0.07, b, true);
+        if (pos === 0 && style === 'groove') for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15, 0.015, b);
+        if (m) { if (style === 'groove') INST.brass(m.n, t, m.len * s * 0.8, 0.075, b); else INST.gtrLead(m.n, t, m.len * s * 0.95, 0.065, b); }
+        break;
+      }
+      case 'pre': {     // ponte: cassa dritta, chitarre lunghe, rullante che sale nell'ultima battuta
+        if (beat) DRUM.kick(t, 0.5, b);
+        if (last ? pos >= 8 : (pos === 4 || pos === 12)) DRUM.snare(t, last ? 0.08 + (pos - 8) * 0.025 : 0.22, b);
+        if (pos % 2 === 0) DRUM.hat(t, 1.5 * (0.03), b);
+        if (pos === 0 || pos === 8) INST.guitar(gr, t, s * 7.6, 0.09, b);
+        if (pos % 2 === 0) INST.slap(br, t, s * 1.6, 0.15, b, false);
+        if (pos === 0) for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15.5, 0.02, b);
+        if (m) INST.gtrLead(m.n, t, m.len * s * 0.95, 0.07, b);
+        break;
+      }
+      case 'chorus':    // ritornello: tutto al massimo, ottoni e chitarra solista insieme
+      case 'drive':
+      case 'climax': {
+        if (beat || pos === 10 || (hot && pos % 2 === 0)) DRUM.kick(t, 0.55, b);
+        if (pos === 4 || pos === 12) DRUM.snare(t, 0.26, b);
+        if (pos % 2 === 0) DRUM.hat(t, 1.5 * (0.045), b, pos % 4 === 2);
+        if (pos === 0 && bi % 4 === 0) DRUM.crash(t, 0.13, b);
+        if (pos % 2 === 0) INST.guitar(gr, t, s * 1.7, pos % 8 === 0 ? 0.095 : 0.075, b);
+        if (pos % 2 === 0) INST.slap(br + (pos === 14 ? 12 : 0), t, s * 1.6, 0.16, b, pos === 14);
+        if (pos === 0) for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15.5, style === 'climax' ? 0.03 : 0.022, b);
+        if (style !== 'drive' && pos === 14 && bi % 2 === 1) for (const i of triad) INST.brass(c.root + 12 + i, t, s * 1.5, 0.03, b);
+        if (last && pos >= 12) DRUM.tom(t, 0.3, b, 230 - (pos - 12) * 25);
+        if (m) {
+          INST.gtrLead(m.n, t, m.len * s * 0.95, 0.065, b);
+          if (style !== 'drive') INST.brass(m.n - 12, t, m.len * s * 0.9, 0.04, b);
+        }
+        break;
+      }
+      case 'break': {   // stacchi tutti insieme, poi rullata: prepara il cambio di tonalità
+        const hits = [0, 3, 6];
+        if (hits.includes(pos) && !last) {
+          DRUM.kick(t, 0.6, b); DRUM.crash(t, 0.08, b);
+          INST.guitar(gr, t, s * 2.5, 0.1, b); INST.slap(br, t, s * 2, 0.17, b, false);
+          for (const i of triad) INST.brass(c.root + 12 + i, t, s * 2.4, 0.035, b);
+        }
+        if (!last && pos >= 8 && pos % 2 === 0) DRUM.snare(t, 0.1 + (pos - 8) * 0.015, b);
+        if (last) { DRUM.snare(t, 0.06 + pos * 0.012, b); if (pos % 4 === 0) DRUM.tom(t, 0.3, b, 200 - pos * 6); }
+        if (last && pos === 0) for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15.5, 0.03, b);
+        break;
+      }
+    }
+  }
+
+  // MENU — "Alba Cremisi" (sigla): intro, strofa, ponte, ritornello, stacco e
+  // ritornello finale un tono sopra, come nelle sigle d'azione.
+  const sigla = song({
+    bpm: 160, gain: 0.6,
+    sections: [
+      { bars: 4, style: 'intro', chords: ['Am', 'F', 'G', 'E'], mel:
+        'A4 . A4 C5 . D5 E5 - | F5 - E5 D5 . C5 D5 - | D5 . D5 G5 . F5 E5 D5 | E5 - - - G#4 - B4 - ' },
+      { bars: 8, style: 'verse', chords: ['Am', 'Am', 'F', 'F', 'Dm', 'Dm', 'E', 'E'], mel:
+        '. . A4 B4 C5 - B4 A4 | E5 - - - . . C5 D5 | . . F4 A4 C5 - D5 C5 | A4 - - - . . . . |' +
+        '. . D5 E5 F5 - E5 D5 | A5 - - - G5 - F5 - | E5 - - - D5 - C5 - | B4 - - - G#4 - . . ' },
+      { bars: 4, style: 'pre', chords: ['F', 'G', 'E', 'E'], mel:
+        'C5 - C5 - D5 - E5 - | D5 - D5 - E5 - G5 - | G#5 - - - B5 - - - | E5 - . . . . . . ' },
+      { bars: 8, style: 'chorus', chords: ['F', 'G', 'Em', 'Am', 'F', 'G', 'E', 'Am'], mel:
+        'C5 - D5 - E5 - - F5 | G5 - - - . . E5 D5 | E5 - G5 - B5 - A5 G5 | A5 - - - . . E5 G5 |' +
+        'A5 - - - G5 - F5 - | E5 - F5 - G5 - - C6 | B5 - - - A5 - G#5 - | A5 - - - - - . . ' },
+      { bars: 2, style: 'break', chords: ['E', 'E'] },
+      { bars: 8, style: 'chorus', key: 2, chords: ['F', 'G', 'Em', 'Am', 'F', 'G', 'E', 'Am'], mel:
+        'C5 - D5 - E5 - - F5 | G5 - - - . . E5 D5 | E5 - G5 - B5 - A5 G5 | A5 - - - . . E5 G5 |' +
+        'A5 - - - G5 - F5 - | E5 - F5 - G5 - - C6 | B5 - - - A5 - G#5 - | A5 - - - - - . . ' },
+    ],
+  });
+
+  // ZONA 1 — "Pugni all'alba": rock d'azione in re minore, slap e ottoni, poi chitarra solista.
+  const borgoRock = song({
+    bpm: 150, gain: 0.62,
+    sections: [
+      { bars: 8, style: 'groove', chords: ['Dm', 'Dm', 'Bb', 'C', 'Dm', 'Dm', 'Bb', 'A'], mel:
+        'D5 . . F5 . . A5 . | G5 . F5 . E5 . D5 . | . . D5 F5 - - Bb5 - | A5 - G5 - E5 - C5 - |' +
+        'D5 . . F5 . . A5 . | C6 . A5 . G5 . F5 . | F5 - - - G5 - - - | A5 - - - C#5 - E5 - ' },
+      { bars: 8, style: 'drive', chords: ['Bb', 'C', 'Am', 'Dm', 'Gm', 'A', 'Dm', 'Dm'], mel:
+        'F5 - - - D5 - F5 - | G5 - - - E5 - C5 - | E5 - - - C5 - E5 - | F5 - - - - - D5 E5 |' +
+        'F5 - G5 - Bb5 - A5 G5 | A5 - - - E5 - C#5 - | D5 - - - F5 - A5 - | D6 - - - . . . . ' },
+    ],
+  });
+
+  // BOSS — "Il Barone": riff pesante in mi minore con ottoni e coro. Quando si
+  // infuria la canzone sale di mezzo tono e la cassa raddoppia.
+  const bossRock = song({
+    bpm: 156, gain: 0.55, rageKey: 1,
+    sections: [
+      { bars: 8, style: 'riff', chords: ['Em', 'Em', 'C', 'D', 'Em', 'Em', 'C', 'B'], mel:
+        'E5 - - - . . B4 - | E5 - F#5 - G5 - - - | E5 - - - . . C5 - | D5 - E5 - F#5 - - - |' +
+        'G5 - - - F#5 - E5 - | B5 - - - - - . . | C6 - B5 - A5 - G5 - | F#5 - - - D#5 - B4 - ' },
+      { bars: 8, style: 'climax', chords: ['Am', 'B', 'Em', 'C', 'Am', 'B', 'C', 'B'], mel:
+        'A5 - - - - - G5 - | F#5 - - - D#5 - - - | E5 - - - G5 - B5 - | C6 - - - B5 - A5 - |' +
+        'A5 - - - C6 - E6 - | D#6 - - - B5 - - - | C6 - B5 - A5 - G5 - | F#5 - - - - - . . ' },
+    ],
+  });
+
+  // Stile della musica (RG.CONFIG.audio.style): 'sigla' = rock da sigla anime
+  // (predefinito), 'gotico' = organo e clavicembalo. La Magione resta un minuetto.
+  const ROCK = { title: sigla, borgo: borgoRock, boss: bossRock, magione: GOTHIC.magione };
+  const TRACKS = CFG.style === 'gotico' ? GOTHIC : ROCK;
+  // tutte le versioni, per le prove: RG.audio.test('gotico.boss')
+  const ALL = Object.assign({}, TRACKS);
+  for (const k in GOTHIC) ALL['gotico.' + k] = GOTHIC[k];
+  for (const k in ROCK) ALL['sigla.' + k] = ROCK[k];
+
   // ---------- lettore dei brani ----------
   const players = [];            // brano in corso e quelli che stanno sfumando
   let current = null;            // id del brano voluto
@@ -421,7 +669,7 @@
       return;
     }
     if (!ctx) return;
-    const tr = TRACKS[id];
+    const tr = ALL[id];
     if (!tr) return;
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(0.0001, ctx.currentTime);
@@ -788,17 +1036,17 @@
     update, ui, cycle, setVolume, toggleMute,
     get settings() { return settings; },
     // nomi da usare in RG.CONFIG.audio.files per mettere i tuoi file
-    NAMES: { musica: Object.keys(TRACKS), effetto: Object.keys(SFX) },
+    NAMES: { musica: Object.keys(ALL), effetto: Object.keys(SFX) },
     // per i test: ascolta un effetto o un brano dalla console (RG.audio.test('fendente'))
-    test(name) { unlock(); if (TRACKS[name]) startTrack(name); else sfx(name); },
+    test(name) { unlock(); if (ALL[name]) startTrack(name); else sfx(name); },
     // per i test: registra `secs` secondi di un brano o un effetto senza suonarli (Promise di AudioBuffer)
     render(name, secs, opts) {
       const saved = [ctx, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf];
       const off = new OfflineAudioContext(2, Math.ceil(44100 * secs), 44100);
       buildGraph(off);
       musicBus.gain.value = settings.music * settings.music * 0.9; sfxBus.gain.value = settings.sfx * settings.sfx;
-      if (TRACKS[name]) {
-        const tr = TRACKS[name], tb = ctx.createGain(); tb.gain.value = tr.gain || 1; tb.connect(musicBus);
+      if (ALL[name]) {
+        const tr = ALL[name], tb = ctx.createGain(); tb.gain.value = tr.gain || 1; tb.connect(musicBus);
         const p = { bus: tb, s16: 60 / tr.bpm / 4, intensity: (opts && opts.intensity) || 0 };
         for (let st = 0, t = 0.05; t < secs; st++, t += p.s16) tr.play(st, t, p);
       } else SFX[name](0.02, sfxBus, opts);

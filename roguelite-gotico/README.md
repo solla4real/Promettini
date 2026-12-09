@@ -100,13 +100,14 @@ Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel 
 
 Tutto l'audio è **generato dal gioco** con Web Audio (`js/audio.js`): niente file da scaricare, melodie scritte apposta e strumenti sintetizzati. Si accende al primo tocco o tasto (i browser non fanno partire l'audio da soli).
 
-- **Musica**, un brano per momento, con dissolvenza quando si cambia:
-  - Menu, *Notturno dell'Alba*: valzer gotico lento in re minore (organo, clavicembalo, carillon).
-  - Zona 1, *Rovine al chiaro di luna*: cavalcata in la minore, basso al galoppo, violino e coro.
-  - Boss, *Il Barone*: mi frigio, organo, coro, timpani e basso macinato; quando il barone si infuria entra la doppia cassa.
+- **Musica**, un brano per momento, con dissolvenza quando si cambia. Lo stile predefinito è quello delle **sigle degli anime d'azione** (`audio.style: 'sigla'` in `js/config.js`): chitarre distorte, basso slap, ottoni, coro, batteria. Melodie e riff sono originali.
+  - Menu, *Alba Cremisi* (la "sigla"): intro con riff di ottoni, strofa funky, ponte che sale, ritornello, stacco e ritornello finale un tono sopra. Circa 50 secondi, poi ricomincia.
+  - Zona 1, *Pugni all'alba*: rock d'azione in re minore, prima slap e ottoni, poi chitarra solista.
+  - Boss, *Il Barone*: riff pesante in mi minore con coro e ottoni; quando il barone si infuria la musica sale di mezzo tono e la cassa raddoppia.
   - Zona 2, *Minuetto della Magione*: minuetto in do minore al clavicembalo e carillon, con il ticchettio del pendolo.
-  - Dopo la vittoria sul boss la musica tace (fanfara e passaggio di luce); alla morte parte un accordo che scende.
-  - Durante il level up la musica si fa ovattata.
+  - Con `audio.style: 'gotico'` menu, zona 1 e boss tornano alla prima versione (organo, clavicembalo, coro). Da console: `RG.audio.test('gotico.boss')` o `RG.audio.test('sigla.boss')`.
+  - Dopo la vittoria sul boss la musica tace (fanfara e passaggio di luce); alla morte parte un accordo che scende. Durante il level up la musica si fa ovattata.
+  - Sui telefoni ogni nota usa meno oscillatori, così l'audio non scatta.
 - **Effetti**: pugno, colpo a segno (più pesante sul boss), parata, nemico dissolto, Julius colpito, sconfitta, gemme (la nota sale se le prendi di fila), monete, level up, potenziamento, nuova ondata, nuova zona, luccichio e lancio dei coltelli del maggiordomo, coltelli che cadono, e per il boss: entrata in scena, carica, scatto, schianto, fendente, ventaglio, corona di sangue, portale, urlo, crollo, vittoria. Più i suoni dei menu (sposta, conferma, compra, errore).
 - **Volumi**: pulsanti "Musica" ed "Effetti" nel menu principale (ogni tocco: 0 → 25 → 50 → 75 → 100%). **M** spegne e riaccende tutto. Le impostazioni sono salvate in `localStorage` (chiave `albaCremisi.audio`).
 - **Usare file tuoi**: metti il file in `assets/audio/` e scrivilo in `js/config.js`, sezione `audio.files`, per esempio `'musica.boss': 'assets/audio/boss.mp3'` o `'effetto.pugno': 'assets/audio/pugno.wav'`. Brani: `title`, `borgo`, `boss`, `magione` (ogni zona usa il brano con il suo `id`). Effetti: `pugno`, `colpo`, `parata`, `sconfitto`, `ferito`, `sconfitta`, `gemma`, `moneta`, `livello`, `potenziamento`, `ondata`, `zona`, `luccichio`, `coltello`, `coltelloGiu`, `bossArriva`, `bossCarica`, `scatto`, `schianto`, `fendente`, `ventaglio`, `corona`, `portale`, `urlo`, `crollo`, `vittoria`, `passaggio`, `onda`, `rinascita`, `sposta`, `conferma`, `compra`, `errore`. Quelli non indicati restano generati.

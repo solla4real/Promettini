@@ -241,6 +241,7 @@ RG.CONFIG = {
   // Nomi dei brani: musica.title (menu), musica.borgo (zona 1), musica.boss,
   // musica.magione (zona 2). Effetti: vedi l'elenco nel README.
   audio: {
+    style: 'sigla',           // 'sigla' = rock da sigla anime, 'gotico' = organo e clavicembalo
     music: 0.75,              // volume iniziale della musica (0-1), poi si cambia dal menu (passi del 25%)
     sfx: 0.75,                // volume iniziale degli effetti
     files: {
