@@ -2,8 +2,8 @@
 
 Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
-- **Computer**: WASD o frecce per muoversi, J, Z o clic tenuto per la raffica di pugni, Invio per iniziare e ricominciare.
-- **Telefono**: pollice sinistro per muoversi (joystick che compare dove tocchi), tieni premuto a destra per i pugni.
+- **Computer**: WASD o frecce per muoversi, J, Z o clic tenuto per la raffica di pugni, Spazio, K, X, Maiusc o tasto destro per la difesa (scatto o parata), Invio per iniziare e ricominciare.
+- **Telefono**: pollice sinistro per muoversi (joystick che compare dove tocchi), tieni premuto a destra per i pugni, tasto azzurro (sopra quello dei pugni) per la difesa.
 - **Level up**: 1, 2, 3 oppure frecce e Invio oppure clic; da telefono tocca una carta.
 
 ## Passo 2: progressione nella partita
@@ -128,3 +128,13 @@ Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel 
 - Potenziamento: il tempo si ferma, la cassa trema e perde luce, si spalanca con una colonna di luce e raggi di sole, ne esce un sole d'oro che vola in Julius, e la statistica compare a grandi lettere. Alla ripresa un'onda respinge i nemici vicini.
 - Logica e disegno della cassa in `js/chests.js`, numeri in `js/config.js` (`chests`). Prova rapida: pulsante "Prova casse" nel menu (o `index.html#casse`): una cassa ogni 6 s, a turno monete, esperienza e potenziamento.
 - Nuovo potenziamento del level up **Sete di sapere** (📜): esperienza raccolta ×1,15 per livello, fino a 4 livelli (×1,6). Si somma a "Mente sveglia" della Bottega e alle casse (×1,2).
+
+## Difesa: scatto e parata
+
+Un solo tasto, due mosse: **in movimento** Julius scatta nella direzione in cui va, **da fermo** alza la guardia (Parata del solstizio, con un disco solare davanti ai pugni). Le due mosse condividono la ricarica: puntini dorati attorno all'ombra di Julius (e il tasto azzurro sul telefono) mostrano quando è di nuovo pronta. Il tasto premuto un attimo prima resta in memoria per 0,12 s. Difendersi annulla il pugno in corso.
+
+- **Scatto**: ~110 px in 0,2 s, invulnerabile per 0,28 s, scia dorata. **Schivata perfetta**: se un attacco (artigliata, morso, afferrata, coltello, dardo, fendente o scatto del boss) ti avrebbe preso, o ti manca di poco (36 px), durante lo scatto, il mondo rallenta al 30% per mezzo secondo mentre Julius va a velocità piena, e la ricarica scende a 0,4 s. Il contatto dei pipistrelli non conta.
+- **Parata**: la guardia dura 0,42 s e Julius resta fermo. Se il colpo arriva nei **primi 0,2 s** è una **parata perfetta**: nessun danno, pausa d'impatto, il disco esplode; chi ha attaccato resta **stordito 1,4 s** (stelline sulla testa), i nemici vicini vengono spinti via, **coltelli e dardi tornano indietro** verso chi li ha lanciati con danno doppio, il **boss barcolla 0,9 s** se paravi il fendente o lo scatto. Poi hai **1 s per il contrattacco**: il pugno successivo è un colpo finale ×2,5. Ricarica a 0,3 s, così puoi parare anche il colpo dopo. Se il colpo arriva dopo la finestra (guardia alzata troppo presto) blocchi solo metà del danno.
+- Numeri in `js/config.js`, `hero.defense`. Eventi per l'audio: `dodge`, `perfectDodge`, `parryStart`, `parry`, `stun`, `bossStagger` (e `heroHurt` con `guarded`).
+- Fotogrammi in `assets/sprites/julius/`: `dash_0..5` (si abbassa, parte inclinato in avanti, frena), `parry_0..5` (guardia con il disco solare), `parryHit_0..5` (il colpo si infrange, il disco esplode, grido). Sono **provvisori**, ricavati dai fotogrammi esistenti con `tools/julius-difesa.py`: si possono ridisegnare a mano tenendo tela 130×126 e piedi al pixel 51,114.
+

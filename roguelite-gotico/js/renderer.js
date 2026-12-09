@@ -64,6 +64,7 @@
     const FX = RG.CONFIG.effects || {};
     let kickX = 0, kickY = 0;       // scossa direzionale (spinta nella direzione del colpo)
     let impact = null;              // lampo del colpo finale { x, y, t, life } (coordinate del mondo)
+    let slowFx = null;              // velo del rallentatore della schivata perfetta { t, life }
     const combo = { n: 0, t: 9 };   // contatore dei colpi a segno di fila
     let lastFin = false;            // il pugno in corso è il colpo finale della combo
     // casse (js/chests.js): fotogrammi e stato dell'animazione del potenziamento
@@ -97,6 +98,14 @@
         // scia dorata: nel colpo finale due sagome, più lunghe
         const fr = juliusSet.frames.attack[i];
         if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x - h.facing * (lastFin ? 12 : 7), y: h.y, f: h.facing, t: 0, life: lastFin ? 0.22 : 0.14 });
+      }
+      if (name === 'dash') {
+        // scia dorata dello scatto: una sagoma per fotogramma, più luminosa
+        if ((A.ghostFrames || []).includes(i)) {
+          const fr = juliusSet.frames.dash[i];
+          if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x, y: h.y, f: h.facing, t: 0, life: 0.3, alpha: 0.55, still: true });
+        }
+        if (i === 0 || i === 4) for (let k = 0; k < 4; k++) particles.push(dust(h.x - h.facing * (4 + Math.random() * 10), h.y));
       }
       if (name === 'defeat' && i === A.landFrame) {
         for (let k = 0; k < 10; k++) particles.push(dust(h.x + (Math.random() - 0.5) * 40, h.y));
@@ -136,8 +145,46 @@
             if (ev.n % 2) for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
             break;
           }
+          case 'dodge':
+            anim.play('dash', { restart: true });
+            for (let i = 0; i < 5; i++) particles.push(streak(ev.x - ev.ax * 10, ev.y - 30 + (Math.random() - 0.5) * 30, -ev.ax, -ev.ay * 0.5, 0.9));
+            break;
+          case 'perfectDodge':
+            // schivata all'ultimo istante: rallentatore, lampo freddo, scritta
+            slowFx = { t: 0, life: RG.CONFIG.hero.defense.dodge.perfectSlow + 0.25 };
+            texts.push({ x: ev.x, y: ev.y - 96, text: 'SCHIVATA PERFETTA!', color: '#bfe8ff', t: 0, life: 1.1, big: true });
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y, r: 120, t: 0, life: 0.45, cold: true });
+            for (let i = 0; i < 12; i++) particles.push(spark(ev.x, ev.y - 40, i % 2 ? '#bfe8ff' : '#ffffff'));
+            shake = Math.max(shake, 2);
+            break;
+          case 'parryStart':
+            anim.play('parry', { restart: true });
+            particles.push({ kind: 'glint', x: ev.x + state.hero.facing * 28, y: ev.y - 52, t: 0, life: 0.2 });
+            break;
+          case 'parry': {
+            // il colpo si infrange sul disco solare
+            anim.play('parryHit', { restart: true });
+            const h = state.hero, f = h.facing, bx = h.x + f * 28, by = h.y - 52;
+            particles.push({ kind: 'sunring', x: bx, y: by, t: 0, life: 0.32, rot: Math.random() });
+            particles.push({ kind: 'hitspark', x: bx + f * 6, y: by, ax: f, ay: 0, t: 0, life: 0.22, big: true, rot: 1 });
+            particles.push({ kind: 'ring', x: h.x, y: h.y, r: RG.CONFIG.hero.defense.parry.pushRadius * 1.6, t: 0, life: 0.4 });
+            for (let i = 0; i < 12; i++) particles.push(streak(bx, by, ev.ax || f, ev.ay || 0, 1.5));
+            for (let i = 0; i < 10; i++) particles.push(spark(bx, by, i % 2 ? COL.gold : '#ffffff'));
+            if (FX.flash !== false) impact = { x: bx, y: by + 26, t: 0, life: 0.16 };
+            texts.push({ x: h.x, y: h.y - 100, text: ev.what === 'shot' ? 'RESPINTO!' : 'PARATA!', color: COL.gold, t: 0, life: 1.0, big: true });
+            kick(-(ev.ax || f), 0, 5);
+            shake = Math.max(shake, 6);
+            break;
+          }
+          case 'stun':
+            for (let i = 0; i < 5; i++) particles.push(spark(ev.x, ev.y - 40, i % 2 ? COL.gold : '#ffffff'));
+            break;
+          case 'bossStagger':
+            texts.push({ x: ev.x, y: ev.y - 150, text: 'BARCOLLA!', color: '#ffd56b', t: 0, life: 1.1, big: true });
+            break;
           case 'attackStart':
             lastFin = !!ev.fin;
+            if (ev.counter) texts.push({ x: state.hero.x, y: state.hero.y - 100, text: 'CONTRATTACCO!', color: '#ffb14e', t: 0, life: 0.9, big: true });
             anim.play('attack', { restart: true, speed: ev.speed });
             break;
           case 'hit': {
@@ -189,6 +236,7 @@
           case 'heroHurt':
             anim.play('hurt', { restart: true });
             texts.push({ x: ev.x, y: ev.y, text: '-' + ev.amount, color: '#ff5a6e', t: 0, life: 0.8 });
+            if (ev.guarded) texts.push({ x: ev.x, y: ev.y - 22, text: 'guardia', color: '#ffd56b', t: 0, life: 0.7 });
             for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y + 10, COL.blood));
             shake = Math.max(shake, 8);
             break;
@@ -491,6 +539,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!state.zone.indoor) drawFog();
       if (impact) drawImpact(impact, toCss, dt);
+      if (slowFx) drawSlow(dt);
 
       // numeri dei danni (sopra il buio, a piena risoluzione)
       const [tx, ty] = toCss(0, 0);
@@ -546,6 +595,7 @@
       ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
       drawShadow(J ? 20 : 15, J ? 6 : 5);
       ctx.restore();
+      drawDefenseReady(h);
       if (J) { drawJulius(h, state, J); return; }
       let fr;
       if (!h.alive) fr = S.defeated;
@@ -570,6 +620,24 @@
           particles.push({ kind: 'crackle', x: h.x + h.facing * (side > 0 ? 14 : -10) + (Math.random() - 0.5) * 8,
             y: h.y - 34 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
         }
+      }
+    }
+
+    // Ricarica della difesa: puntini attorno all'ombra che si accendono man mano;
+    // quando è pronta un lampo breve. Niente puntini se è pronta da un po'.
+    let defWasReady = true, defReadyT = 9;
+    function drawDefenseReady(h) {
+      if (!h.alive) return;
+      const cd = RG.CONFIG.hero.defense.cooldown, left = h.defCd || 0;
+      if (left > 0) defWasReady = false;
+      else if (!defWasReady) { defWasReady = true; defReadyT = 0; }
+      defReadyT += 1 / 60;
+      if (left <= 0 && defReadyT > 0.3) return;
+      const n = 12, on = left > 0 ? Math.floor((1 - left / cd) * n) : n;
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + i / n * Math.PI * 2, x = snap(h.x + Math.cos(a) * 24), y = snap(h.y + Math.sin(a) * 8);
+        ctx.fillStyle = left <= 0 ? '#ffffff' : i < on ? '#f2c14e' : 'rgba(40,30,60,0.7)';
+        ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
       }
     }
 
@@ -607,6 +675,7 @@
       const span = (name, r, k) => F[name][Math.min(r[1], r[0] + Math.floor(Math.max(0, k) * (r[1] - r[0] + 1)))];
       const loop = (name, t) => F[name][Math.floor(t * A[name].fps) % A[name].frames];
       if (e.rise > 0 && A.rise) return span('rise', [0, A.rise.frames - 1], 1 - e.rise / D.rise);
+      if (e.stun > 0) return F.hurt[Math.min(A.hurt.frames - 1, 1)];      // stordito dalla parata
       const CL = D.melee;
       if (CL && e.act === 'windup') return span('attack', A.attack.windup, 1 - e.actT / CL.windup);
       if (CL && e.act === 'strike') return span('attack', A.attack.strike, 1 - e.actT / CL.strike);
@@ -633,7 +702,9 @@
       const sq = e.flash > 0.05;
       const jit = e.flash > 0 && gameRef && gameRef.hitstop > 0 ? (Math.floor(clock * 60) % 2 ? 1.5 : -1.5) : 0;
       const bob = e.type === 'bat' ? Math.round(Math.sin(e.walkTime * 7) * 2) * 1.5 : 0;
-      drawSprite(img, e.x + jit, e.y, e.facing, bob, DEF.pivot.x, DEF.pivot.y, sq ? 1.1 : 1, sq ? 0.92 : 1);
+      const sway = e.stun > 0 ? Math.round(Math.sin(clock * 9 + e.id) * 2) * RG.SPRITE_SCALE : 0;   // stordito: ondeggia
+      drawSprite(img, e.x + jit + sway, e.y, e.facing, bob, DEF.pivot.x, DEF.pivot.y, sq ? 1.1 : 1, sq ? 0.92 : 1);
+      if (e.stun > 0) drawStun(e.x + sway, e.y - DEF.chest * 2 - 26 + bob * -1, e.id);
       if (redFlash) {
         // preavviso: velo rosso sopra il nemico appena prima del colpo
         const a = ctx.globalAlpha; ctx.globalAlpha = a * 0.55;
@@ -641,6 +712,17 @@
         ctx.globalAlpha = a;
       }
       ctx.globalAlpha = 1;
+    }
+
+    // Stordito: tre stelline dorate che girano sopra la testa.
+    function drawStun(x, y, seed) {
+      for (let i = 0; i < 3; i++) {
+        const a = clock * 6 + seed + i * 2.094, sx = snap(x + Math.cos(a) * 12), sy = snap(y + Math.sin(a) * 4);
+        const back = Math.sin(a) < 0;
+        ctx.fillStyle = back ? '#b88a2e' : '#ffe08a';
+        ctx.fillRect(sx - 0.75, sy - 2.25, 1.5, 4.5); ctx.fillRect(sx - 2.25, sy - 0.75, 4.5, 1.5);
+        if (!back) { ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 0.75, sy - 0.75, 1.5, 1.5); }
+      }
     }
 
     function drawEnemy(e) {
@@ -707,6 +789,7 @@
           return pick(name, a.impactFrame + Math.floor(k * (a.frames - a.impactFrame)));
         }
         case 'dying': return pick('idle', 0);
+        case 'stagger': return pick('idle', 0);          // parato da Julius: barcolla (vedi drawBoss)
         default: return b.moving ? loop('run') : loop('idle');
       }
     }
@@ -744,8 +827,10 @@
         drawSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, 0, R.x, R.y);
         ctx.globalAlpha = 1;
       }
-      drawSprite(img, b.x, b.y, b.facing, 0, R.x, R.y);
+      const sway = b.state === 'stagger' ? Math.round(Math.sin(clock * 10) * 3) * RG.SPRITE_SCALE : 0;
+      drawSprite(img, b.x + sway, b.y, b.facing, 0, R.x, R.y);
       ctx.globalAlpha = 1;
+      if (b.state === 'stagger') drawStun(b.x + sway, b.y - 150, 3);
       if (b.phase === 2 && b.state !== 'dying' && Math.random() < 0.3) particles.push(ash(b.x + (Math.random() - 0.5) * 30, b.y - 30 - Math.random() * 60));
     }
 
@@ -815,6 +900,13 @@
     function drawShots(state) {
       for (const p of state.shots) {
         const x = snap(p.x), y = snap(p.y);
+        if (p.reflected) {
+          // respinto dalla parata: alone dorato
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(255,200,90,0.45)'; ctx.fillRect(x - 7.5, y - 7.5, 15, 15);
+          ctx.fillStyle = 'rgba(255,240,200,0.5)'; ctx.fillRect(x - 3, y - 3, 6, 6);
+          ctx.globalCompositeOperation = 'source-over';
+        }
         if (p.kind === 'bossKnife' && knifeImg.complete && knifeImg.naturalWidth) {
           const a = Math.atan2(p.vy, p.vx), k2 = RG.SPRITE_SCALE;
           ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x - 5, y + 24, 10, 2);
@@ -1045,8 +1137,8 @@
       for (const p of particles) {
         if (p.kind !== 'ghost') continue;
         const k = p.t / p.life;
-        ctx.globalAlpha = 0.3 * (1 - k);
-        drawSprite(p.img, p.x - p.f * k * 6, p.y, p.f, 0, JDEF.pivot.x, JDEF.pivot.y);
+        ctx.globalAlpha = (p.alpha || 0.3) * (1 - k);
+        drawSprite(p.img, p.still ? p.x : p.x - p.f * k * 6, p.y, p.f, 0, JDEF.pivot.x, JDEF.pivot.y);
       }
       ctx.globalAlpha = 1;
     }
@@ -1271,7 +1363,7 @@
           case 'ring': {
             // onda dorata del respiro all'uscita dal level up (rossa per l'urlo del boss)
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = p.red ? `rgba(255,50,80,${0.8 * (1 - k)})` : `rgba(242,193,78,${0.8 * (1 - k)})`;
+            ctx.strokeStyle = p.red ? `rgba(255,50,80,${0.8 * (1 - k)})` : p.cold ? `rgba(170,220,255,${0.8 * (1 - k)})` : `rgba(242,193,78,${0.8 * (1 - k)})`;
             ctx.lineWidth = 10 * (1 - k) + 2;
             ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * (0.3 + k * 0.8), p.r * (0.3 + k * 0.8) * 0.75, 0, 0, 7); ctx.stroke();
             ctx.globalCompositeOperation = 'source-over';
@@ -1315,6 +1407,25 @@
         ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
         ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // Rallentatore della schivata perfetta: velo freddo, bordi scuri e linee
+    // del tempo che scorrono piano. Entra di colpo, esce sfumando.
+    function drawSlow(dt) {
+      slowFx.t += dt;
+      if (slowFx.t >= slowFx.life) { slowFx = null; return; }
+      const k = slowFx.t / slowFx.life, a = k < 0.08 ? 1 : k > 0.7 ? (1 - k) / 0.3 : 1;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(70,110,200,0.16)'; ctx.fillRect(0, 0, cssW, cssH);
+      const R = Math.max(cssW, cssH);
+      const gr = ctx.createRadialGradient(cssW / 2, cssH / 2, R * 0.28, cssW / 2, cssH / 2, R * 0.7);
+      gr.addColorStop(0, 'rgba(10,14,40,0)'); gr.addColorStop(1, 'rgba(10,14,40,0.6)');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, cssW, cssH);
+      // bordo dorato sottile, come una cornice del tempo fermo
+      ctx.strokeStyle = 'rgba(255,213,107,0.5)'; ctx.lineWidth = 3;
+      ctx.strokeRect(6, 6, cssW - 12, cssH - 12);
       ctx.restore();
     }
 
@@ -1577,6 +1688,17 @@
       ctx.strokeStyle = COL.gold; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.globalAlpha = 1;
       panelText('PUGNI', bx, by, 'center', 14, '#fff8e0');
+      // pulsante difesa: si riempie con la ricarica
+      const D = view.defBtn, h = state.hero, cd = RG.CONFIG.hero.defense.cooldown, ready = (h.defCd || 0) <= 0;
+      if (D) {
+        ctx.globalAlpha = view.defendHeld ? 0.9 : 0.55;
+        ctx.fillStyle = ready ? 'rgba(120,180,255,0.35)' : 'rgba(40,40,70,0.4)';
+        ctx.beginPath(); ctx.arc(D.x, D.y, D.r, 0, 7); ctx.fill();
+        ctx.strokeStyle = ready ? '#bfe8ff' : '#6a7090'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(D.x, D.y, D.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - (h.defCd || 0) / cd)); ctx.stroke();
+        ctx.globalAlpha = 1;
+        panelText(h.moving ? 'SCATTO' : 'PARATA', D.x, D.y, 'center', 12, '#f0f6ff');
+      }
     }
 
     function veil(alpha, color) {
@@ -1618,14 +1740,14 @@
       panelText('prototipo — Borgo di campagna', cssW / 2, ty + big * 0.95, 'center', Math.max(14, big * 0.4), '#cdb8f0');
       const touch = 'ontouchstart' in window;
       const help = touch
-        ? ['Pollice sinistro: muoviti', 'Tieni premuto a destra: raffica di pugni']
-        : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni'];
+        ? ['Pollice sinistro: muoviti', 'Tieni premuto a destra: raffica di pugni', 'Tasto azzurro: scatto o parata']
+        : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni', 'Spazio, K o tasto destro: scatto se ti muovi, parata se sei fermo'];
       const hy = ty + big * 0.95 + 40;
       help.forEach((l, i) => panelText(l, cssW / 2, hy + i * 22, 'center', 15, '#eee6ff'));
       // pulsanti
       const bw = Math.min(200, (cssW - 48) / 2), bh = 48, gap = 16;
       const tests = RG.CONFIG.testButtons;
-      const by = Math.min(cssH - bh - (tests ? 156 : 46), Math.max(hy + 64, cssH * 0.62));
+      const by = Math.min(cssH - bh - (tests ? 156 : 46), Math.max(hy + 86, cssH * 0.62));
       const bx = (cssW - bw * 2 - gap) / 2;
       button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
       button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });

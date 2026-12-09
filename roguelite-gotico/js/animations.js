@@ -32,11 +32,18 @@ RG.ANIMATIONS = {
       // 4 passi del foglio con le pose intermedie; polvere quando il piede tocca
       run:    { frames: 8, fps: 14, loop: true, dustFrames: [0, 4] },
       // carica, spinta, spinta in avanti, impatto col lampo dorato, 2 di recupero
-      attack: { frames: 6, fps: 36, loop: false, impactFrame: 3, ghostFrame: 1, lock: true, interruptBy: ['attack', 'defeat'], next: 'idle' },
+      attack: { frames: 6, fps: 36, loop: false, impactFrame: 3, ghostFrame: 1, lock: true, interruptBy: ['attack', 'defeat', 'dash', 'parry'], next: 'idle' },
       // contraccolpo, spinto indietro, si rimette
-      hurt:   { frames: 3, fps: 15, loop: false, lock: true, interruptBy: ['attack', 'defeat'], next: 'idle' },
+      hurt:   { frames: 3, fps: 15, loop: false, lock: true, interruptBy: ['attack', 'defeat', 'dash', 'parry'], next: 'idle' },
       // colpo, barcolla, caduta, crollo (polvere), rimbalzo, a terra
       defeat: { frames: 6, fps: 10, loop: false, lock: true, interruptBy: [], hold: true, landFrame: 3 },
+      // Difesa (fotogrammi da tools/julius-difesa.py, provvisori).
+      // scatto: si abbassa, parte inclinato in avanti (1-3, scia dorata), frena, si rimette
+      dash:     { frames: 6, fps: 24, loop: false, lock: true, interruptBy: ['defeat'], next: 'idle', ghostFrames: [1, 2, 3] },
+      // parata: alza la guardia, il disco solare si accende davanti ai pugni (1-4), la abbassa
+      parry:    { frames: 6, fps: 14, loop: false, lock: true, interruptBy: ['parryHit', 'hurt', 'defeat', 'dash'], next: 'idle' },
+      // parata riuscita: il colpo si infrange sul disco (0), il disco esplode (1-2), grido, torna in guardia
+      parryHit: { frames: 6, fps: 14, loop: false, lock: true, interruptBy: ['attack', 'defeat', 'dash', 'parry'], next: 'idle' },
     },
   },
 

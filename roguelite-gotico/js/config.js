@@ -36,6 +36,39 @@ RG.CONFIG = {
         comboWindow: 0.45,    // secondi senza pugni dopo cui la combo ricomincia
       },
     },
+    // Difesa (barra spaziatrice, K, Maiusc o tasto destro; pulsante sul telefono).
+    // In movimento: SCATTO nella direzione in cui vai. Da fermo: PARATA del solstizio.
+    // Le due mosse condividono la ricarica.
+    defense: {
+      cooldown: 1.2,           // secondi tra una difesa e l'altra (dall'inizio della mossa)
+      buffer: 0.12,            // se premi un attimo prima che sia pronta, parte appena può
+      dodge: {
+        speed: 540,            // px/s: in 0,2 s fa ~110 px, quasi un corpo e mezzo di nemico
+        time: 0.2,             // durata del movimento
+        iframes: 0.28,         // invulnerabile per 0,28 s (un po' più dello scatto: perdona l'arrivo)
+        // Schivata perfetta: se un ATTACCO (artigliata, morso, coltello, colpo del
+        // boss) ti avrebbe preso durante lo scatto, il mondo rallenta e tu no.
+        perfectSlow: 0.5,      // secondi (veri) di rallentatore
+        slowFactor: 0.3,       // il mondo va al 30% della velocità
+        perfectCooldown: 0.4,  // e la ricarica scende a 0,4 s: puoi subito rispondere
+        nearMiss: 36,          // vale anche se l'attacco ti manca di poco (px): scattare via all'ultimo conta
+      },
+      parry: {
+        stance: 0.42,          // quanto dura la guardia (Julius resta fermo)
+        window: 0.2,           // i primi 0,2 s sono la parata perfetta
+        guard: 0.5,            // colpito dopo la finestra: blocchi il 50% del danno
+        stun: 1.4,             // nemico parato: stordito per 1,4 s
+        bossStun: 0.9,         // boss parato (fendente o scatto): barcolla per 0,9 s
+        push: 160,             // spinta che ricevono i nemici vicini all'onda della parata
+        pushRadius: 70,
+        hitstop: 0.12,         // pausa d'impatto della parata riuscita
+        reflectMult: 1.6,      // i coltelli e i dardi parati tornano indietro più veloci…
+        reflectDamage: 2,      // …e fanno il doppio del danno ai nemici
+        counterTime: 1.0,      // dopo una parata hai 1 s per il CONTRATTACCO:
+        counterMult: 2.5,      // il pugno successivo è un colpo finale ×2,5
+        successCooldown: 0.3,  // parata riuscita: ricarica a 0,3 s (puoi parare anche il colpo dopo)
+      },
+    },
   },
 
   enemies: {
