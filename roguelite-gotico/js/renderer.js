@@ -41,6 +41,7 @@
     let camX = 0, camY = 0;
     let groundFor = null, ground = null;
     let shake = 0;
+    let flashT = 0;   // lampo dell'esplosione furiosa del boss
     const particles = [];   // effetti brevi in coordinate del mondo
     const texts = [];       // numeri dei danni
     let clock = 0;
@@ -309,6 +310,10 @@
             break;
           case 'bossWindup':
             if (ev.attack === 'summon') for (let i = 0; i < 12; i++) particles.push(mist(ev.x, ev.y - 30));
+            if (ev.attack === 'burst' && ev.big) {
+              for (let i = 0; i < 40; i++) particles.push(drain(ev.x, ev.y, 0.2 + Math.random() * 0.9));
+            }
+            if (ev.attack === 'slash' && ev.big) for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y - 50, COL.blood));
             break;
           case 'bossDash':
             for (let i = 0; i < 10; i++) particles.push(mist(ev.x, ev.y - 20));
@@ -323,11 +328,30 @@
               particles.push({ kind: 'portal', x: ev.x, y: ev.y, t: 0, life: 1.6 });
               for (let i = 0; i < 16; i++) particles.push(mist(ev.x, ev.y - 10));
             } else if (ev.attack === 'slash') {
-              particles.push({ kind: 'slash', x: ev.x, y: ev.y, ax: ev.ax, ay: ev.ay, t: 0, life: 0.25 });
+              particles.push({ kind: 'slash', x: ev.x, y: ev.y, ax: ev.ax, ay: ev.ay, t: 0, life: ev.big ? 0.35 : 0.25, big: ev.big });
+              if (ev.big) for (let i = 0; i < 14; i++) particles.push(spark(ev.x + ev.ax * 40, ev.y + ev.ay * 30, COL.blood));
               for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y, COL.blood));
             }
+            else if (ev.attack === 'burst' && ev.big) {
+              // infuriato: lampo, tre onde una dopo l'altra, colonne di sangue e cratere che brucia
+              flashT = 0.35;
+              particles.push({ kind: 'crater', x: ev.x, y: ev.y, r: ev.r, t: 0, life: 1.6 });
+              for (let i = 0; i < 3; i++) particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r * (1.15 + i * 0.45), t: -i * 0.12, life: 0.55, red: true });
+              for (let i = 0; i < 12; i++) {
+                const a = i / 12 * Math.PI * 2;
+                particles.push({ kind: 'pillar', x: ev.x + Math.cos(a) * ev.r * 0.85, y: ev.y + Math.sin(a) * ev.r * 0.64, t: -Math.random() * 0.15, life: 0.6 });
+              }
+              for (let i = 0; i < 60; i++) particles.push(spark(ev.x + (Math.random() - 0.5) * 40, ev.y - 30, COL.blood));
+              for (let i = 0; i < 24; i++) particles.push(dust(ev.x + (Math.random() - 0.5) * ev.r * 1.8, ev.y + (Math.random() - 0.5) * ev.r * 1.2));
+              for (let i = 0; i < 16; i++) particles.push(bat(ev.x, ev.y - 40));
+            }
+            else if (ev.attack === 'burst') {
+              particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r * 1.1, t: 0, life: 0.45, red: true });
+              for (let i = 0; i < 26; i++) particles.push(spark(ev.x, ev.y - 30, COL.blood));
+              for (let i = 0; i < 14; i++) particles.push(dust(ev.x + (Math.random() - 0.5) * ev.r * 1.6, ev.y + (Math.random() - 0.5) * ev.r));
+            }
             else for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y, COL.blood));
-            shake = Math.max(shake, ev.attack === 'nova' ? 6 : 2);
+            shake = Math.max(shake, ev.attack === 'burst' ? (ev.big ? 20 : 11) : ev.attack === 'nova' ? 6 : ev.attack === 'slash' && ev.big ? 7 : 2);
             break;
           case 'bossRage':
             banner = { text: 'IL BARONE SI INFURIA!', sub: 'Gli attacchi si fanno più rapidi', t: 0, life: 2.4, color: '#ff4d66' };
@@ -405,6 +429,11 @@
     function bat(x, y) {
       const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 140;
       return { kind: 'bat', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 30, t: 0, life: 0.6 + Math.random() * 0.5 };
+    }
+    // sangue risucchiato verso il boss mentre carica l'esplosione furiosa
+    function drain(x, y, delay) {
+      const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 90;
+      return { kind: 'drain', x, y: y - 40, a, r, t: -delay, life: 0.55 };
     }
     function dust(x, y) {
       return { kind: 'dust', x, y: y - 1, vx: (Math.random() - 0.5) * 30, vy: -8 - Math.random() * 12, t: 0, life: 0.35 + Math.random() * 0.2 };
@@ -540,6 +569,13 @@
       if (!state.zone.indoor) drawFog();
       if (impact) drawImpact(impact, toCss, dt);
       if (slowFx) drawSlow(dt);
+      // esplosione furiosa: il mondo si scurisce di rosso mentre carica, poi un lampo
+      const bb = state.boss;
+      if (bb && bb.state === 'windup' && bb.attack === 'burst' && bb.phase === 2) {
+        const k = 1 - bb.t / bb.tMax;
+        veil(0, `rgba(40,0,10,${0.5 * k})`);
+      }
+      if (flashT > 0) { flashT -= dt; veil(0, `rgba(255,${Math.round(180 * flashT / 0.35)},${Math.round(170 * flashT / 0.35)},${Math.min(0.55, flashT * 2)})`); }
 
       // numeri dei danni (sopra il buio, a piena risoluzione)
       const [tx, ty] = toCss(0, 0);
@@ -770,28 +806,41 @@
 
     // Fotogrammi disegnati (js/animations.js, baron): negli attacchi il preavviso
     // scorre fino a impactFrame, che cade proprio quando la simulazione colpisce.
-    const ATTACK_ANIM = { dash: 'charge', nova: 'charge', fan: 'throw', summon: 'summon', slash: 'punch' };
+    const ATTACK_ANIM = { dash: 'dash', nova: 'blast', fan: 'throw', summon: 'summon', slash: 'punch', burst: 'burst' };
     function bossFramePng(b) {
       const F = baronSet.frames, A = BDEF.anims;
       const pick = (name, i) => { const l = F[name]; return l[Math.max(0, Math.min(l.length - 1, i))]; };
       const loop = (name) => pick(name, Math.floor(clock * A[name].fps) % A[name].frames);
       switch (b.state) {
         case 'intro': { const k = 1 - b.t / b.def.intro; return pick('summon', Math.floor(k * A.summon.frames)); }
-        case 'rage': return pick('charge', 2 + Math.floor(clock * 10) % 4);
+        case 'rage': return pick('burst', Math.floor(clock * 8) % 2);
         case 'windup': {
           const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / b.tMax;
           return pick(name, Math.min(a.impactFrame - 1, Math.floor(k * a.impactFrame)));
         }
-        case 'dash': return pick('charge', A.charge.impactFrame + Math.floor(clock * 12) % (A.charge.frames - A.charge.impactFrame));
+        case 'dash': return pick('dash', A.dash.impactFrame + Math.floor(clock * 12) % (A.dash.frames - A.dash.impactFrame));
         case 'recover': {
-          const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / (b.tMax || 0.6);
-          if (b.attack === 'dash' || b.attack === 'nova') return pick('charge', 1);
+          const k = 1 - b.t / (b.tMax || 0.6);
+          // lo scatto finisce con il montante e l'atterraggio
+          if (b.attack === 'dash') return pick('blast', 3 + Math.floor(k * 2));
+          const name = ATTACK_ANIM[b.attack], a = A[name];
           return pick(name, a.impactFrame + Math.floor(k * (a.frames - a.impactFrame)));
         }
         case 'dying': return pick('idle', 0);
         case 'stagger': return pick('idle', 0);          // parato da Julius: barcolla (vedi drawBoss)
-        default: return b.moving ? loop('run') : loop('idle');
+        default: return b.moving ? pick('run', Math.floor(b.walkTime * A.run.fps) % A.run.frames) : loop('idle');
       }
+    }
+
+    // i PNG del boss hanno la loro scala (BDEF.scale), lo sprite provvisorio quella comune
+    function drawBossSprite(img, x, y, facing, ax, ay) {
+      if (!baronSet.ready) return drawSprite(img, x, y, facing, 0, ax, ay);
+      const k = BDEF.scale || RG.SPRITE_SCALE;
+      ctx.save();
+      ctx.translate(Math.round(x / k) * k, Math.round(y / k) * k);
+      if (facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -ax * k, -ay * k, img.width * k, img.height * k);
+      ctx.restore();
     }
 
     function drawBoss(b) {
@@ -813,7 +862,7 @@
         ctx.save();
         ctx.beginPath(); ctx.rect(b.x - 90, b.y - 160, 180, 161); ctx.clip();
         ctx.globalAlpha = 1 - k * 0.6;
-        drawSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, 0, R.x, R.y);
+        drawBossSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, R.x, R.y);
         ctx.restore();
         if (Math.random() < 0.7) particles.push(ash(b.x + (Math.random() - 0.5) * 40, b.y - 70 + sink + Math.random() * 60));
         ctx.globalAlpha = 1;
@@ -822,13 +871,13 @@
       if (b.state === 'dash') {
         // scia di ombre dietro lo scatto
         ctx.globalAlpha = 0.25;
-        drawSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, 0, R.x, R.y);
+        drawBossSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, R.x, R.y);
         ctx.globalAlpha = 0.12;
-        drawSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, 0, R.x, R.y);
+        drawBossSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, R.x, R.y);
         ctx.globalAlpha = 1;
       }
       const sway = b.state === 'stagger' ? Math.round(Math.sin(clock * 10) * 3) * RG.SPRITE_SCALE : 0;
-      drawSprite(img, b.x + sway, b.y, b.facing, 0, R.x, R.y);
+      drawBossSprite(img, b.x + sway, b.y, b.facing, R.x, R.y);
       ctx.globalAlpha = 1;
       if (b.state === 'stagger') drawStun(b.x + sway, b.y - 150, 3);
       if (b.phase === 2 && b.state !== 'dying' && Math.random() < 0.3) particles.push(ash(b.x + (Math.random() - 0.5) * 30, b.y - 30 - Math.random() * 60));
@@ -865,12 +914,45 @@
           }
           ctx.setLineDash([]);
         } else if (b.attack === 'slash') {
-          const S = b.def.slash, a0 = Math.atan2(b.aimY, b.aimX);
+          const S = b.bigSlash ? b.def.slash.big : b.def.slash, a0 = Math.atan2(b.aimY, b.aimX);
           ctx.fillStyle = `rgba(200,20,50,${0.14 + 0.22 * k})`;
           ctx.beginPath(); ctx.moveTo(b.x, b.y);
           ctx.arc(b.x, b.y, S.range * (0.6 + 0.4 * k), a0 - S.halfArc, a0 + S.halfArc); ctx.closePath(); ctx.fill();
           ctx.strokeStyle = `rgba(255,70,100,${0.5 + 0.4 * pulse * k})`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(b.x, b.y, S.range, a0 - S.halfArc, a0 + S.halfArc); ctx.stroke();
+        } else if (b.attack === 'burst') {
+          // il cerchio dell'esplosione si riempie dal centro verso il bordo
+          const R = b.def.burst.radius;
+          ctx.fillStyle = `rgba(200,20,50,${0.08 + 0.1 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R, R * 0.75, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = `rgba(230,30,60,${0.18 + 0.2 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R * k, R * k * 0.75, 0, 0, 7); ctx.fill();
+          ctx.strokeStyle = `rgba(255,70,100,${0.55 + 0.4 * pulse})`; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R, R * 0.75, 0, 0, 7); ctx.stroke();
+          if (b.phase === 2) {
+            // cerchio di rune che gira e crepe rosse verso il bordo
+            ctx.save(); ctx.translate(b.x, b.y); ctx.scale(1, 0.75);
+            ctx.strokeStyle = `rgba(255,90,110,${0.5 + 0.4 * pulse})`; ctx.lineWidth = 2;
+            ctx.setLineDash([10, 7]); ctx.lineDashOffset = -clock * 60;
+            ctx.beginPath(); ctx.arc(0, 0, R * 0.82, 0, 7); ctx.stroke();
+            ctx.lineDashOffset = clock * 40;
+            ctx.beginPath(); ctx.arc(0, 0, R * 0.55, 0, 7); ctx.stroke();
+            ctx.setLineDash([]);
+            for (let i = 0; i < 8; i++) {
+              const a = i / 8 * Math.PI * 2 + clock * 0.6;
+              ctx.save(); ctx.rotate(a); ctx.fillStyle = `rgba(255,120,140,${0.6 + 0.4 * pulse})`;
+              ctx.fillRect(R * 0.82 - 4, -4, 8, 8); ctx.restore();
+            }
+            ctx.strokeStyle = `rgba(255,40,60,${0.35 + 0.5 * k})`; ctx.lineWidth = 1.5;
+            for (let i = 0; i < 10; i++) {
+              const a = i / 10 * Math.PI * 2 + Math.floor(clock * 12) * 0.37 * (i % 3);
+              ctx.beginPath(); ctx.moveTo(0, 0);
+              let x = 0, y = 0;
+              for (let j = 1; j <= 4; j++) { const rr = R * k * j / 4; x = Math.cos(a + Math.sin(i * 7 + j) * 0.25) * rr; y = Math.sin(a + Math.sin(i * 7 + j) * 0.25) * rr; ctx.lineTo(x, y); }
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         } else if (b.attack === 'summon') {
           // dove si aprirà il portale
           const px = b.x + b.aimX * 90, py = b.y + b.aimY * 70;
@@ -878,6 +960,18 @@
           ctx.beginPath(); ctx.ellipse(px, py, 60 * k + 10, 40 * k + 6, 0, 0, 7); ctx.fill();
           ctx.strokeStyle = `rgba(200,60,140,${0.4 + 0.4 * pulse})`; ctx.lineWidth = 2; ctx.stroke();
         }
+        ctx.restore();
+      }
+      for (const p of particles) {
+        if (p.kind !== 'crater' || p.t < 0) continue;
+        // terreno bruciato dall'esplosione furiosa
+        const k = p.t / p.life;
+        ctx.save();
+        ctx.fillStyle = `rgba(30,0,6,${0.55 * (1 - k)})`;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 0.9, p.r * 0.68, 0, 0, 7); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(255,50,70,${0.7 * (1 - k)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 0.9, p.r * 0.68, 0, 0, 7); ctx.stroke();
         ctx.restore();
       }
       const x = state.exit;
@@ -1227,6 +1321,7 @@
         const p = particles[i];
         p.t += dt;
         if (p.t >= p.life) { particles.splice(i, 1); continue; }
+        if (p.t < 0) continue;   // particella che parte in ritardo
         const k = p.t / p.life;
         switch (p.kind) {
           case 'fist': {
@@ -1344,6 +1439,91 @@
             }
             break;
           }
+          case 'shock': {
+            // onda d'urto davanti al pugno, a pixel
+            const r = 4 + k * 22, a = 1 - k;
+            ctx.fillStyle = `rgba(255,226,130,${a})`;
+            for (let j = -5; j <= 5; j++) {
+              const ang = j / 5 * 1.1;
+              const x = p.x + p.f * Math.cos(ang) * r * 0.55, y = p.y + Math.sin(ang) * r;
+              ctx.fillRect(snap(x) - 0.75, snap(y) - 0.75, 1.5, 1.5);
+            }
+            break;
+          }
+          case 'dust':
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94;
+            ctx.fillStyle = `rgba(150,130,110,${0.45 * (1 - k)})`;
+            { const r = Math.round((2 + k * 5) / 0.75) * 0.75; ctx.fillRect(snap(p.x - r), snap(p.y - r * 0.6), r * 2, r * 1.2); }
+            break;
+          case 'spark':
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt;
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
+            ctx.globalAlpha = 1;
+            break;
+          case 'ash':
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.vx *= 0.98;
+            ctx.globalAlpha = 1 - k; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x) - 1.5, snap(p.y) - 1.5, 3, 3);
+            ctx.globalAlpha = 1;
+            break;
+          case 'mist':
+            p.x += p.vx * dt; p.y += p.vy * dt;
+            ctx.fillStyle = `rgba(140,90,190,${0.35 * (1 - k)})`;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 6 + k * 14, 0, 7); ctx.fill();
+            break;
+          case 'burst': {
+            // esplosione dorata: anello, raggi e nucleo bianco
+            ctx.globalCompositeOperation = 'lighter';
+            const r = 6 + k * 16;
+            ctx.strokeStyle = `rgba(255,214,90,${0.9 * (1 - k)})`; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(p.x - p.f * 4, p.y, r * 0.45, r, 0, 0, 7); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,236,160,${1 - k})`; ctx.lineWidth = 2;
+            for (let j = 0; j < 8; j++) {
+              const a = p.rot + j * Math.PI / 4, l = (j % 2 ? 10 : 18) * (0.6 + k);
+              ctx.beginPath(); ctx.moveTo(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5);
+              ctx.lineTo(p.x + Math.cos(a) * l, p.y + Math.sin(a) * l); ctx.stroke();
+            }
+            ctx.fillStyle = `rgba(255,255,230,${1 - k})`;
+            ctx.beginPath(); ctx.arc(p.x, p.y, 7 * (1 - k * 0.6), 0, 7); ctx.fill();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
+          case 'crackle': {
+            // piccola scarica a zig-zag
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(255,214,90,${1 - k})`; ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            let cx = p.x, cy = p.y;
+            ctx.moveTo(cx, cy);
+            for (let j = 0; j < 4; j++) { cx += Math.sin(p.seed + j * 2.1) * 5; cy -= 3 + Math.cos(p.seed + j) * 2; ctx.lineTo(cx, cy); }
+            ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
+          case 'portal': {
+            // portale cremisi a terra: si apre, resta, si richiude
+            const o = k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) / 0.25 : 1;
+            ctx.fillStyle = `rgba(20,4,14,${0.85 * o})`;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, 44 * o, 22 * o, 0, 0, 7); ctx.fill();
+            ctx.strokeStyle = `rgba(220,40,90,${0.9 * o})`; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, 44 * o, 22 * o, 0, 0, 7); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,140,180,${0.5 * o})`; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.ellipse(p.x, p.y, 36 * o, 17 * o, clock * 2, 0, 7); ctx.stroke();
+            if (Math.random() < 0.4) particles.push(mist(p.x, p.y - 6));
+            break;
+          }
+          case 'slash': {
+            // arco rosso del fendente
+            const a0 = Math.atan2(p.ay, p.ax);
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(255,40,70,${0.9 * (1 - k)})`; ctx.lineWidth = 8 * (1 - k) + 2;
+            const R0 = p.big ? 85 : 50, A0 = p.big ? 1.4 : 1.1;
+            if (p.big) ctx.lineWidth = 14 * (1 - k) + 3;
+            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, R0 + k * 25, a0 - A0, a0 + A0); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,200,210,${0.8 * (1 - k)})`; ctx.lineWidth = p.big ? 3 : 2;
+            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, R0 - 2 + k * 25, a0 - A0 * 0.82, a0 + A0 * 0.82); ctx.stroke();
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
           case 'glint': {
             // il maggiordomo sta per lanciare: un lampo bianco sopra di lui
             ctx.fillStyle = p.red ? `rgba(255,60,80,${1 - k})` : `rgba(255,255,255,${1 - k})`;
@@ -1369,6 +1549,28 @@
             ctx.globalCompositeOperation = 'source-over';
             break;
           }
+          case 'drain': {
+            // goccia di sangue che spirala verso il boss
+            const r = p.r * (1 - k), a = p.a + k * 2.2;
+            const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r * 0.7;
+            ctx.fillStyle = k > 0.7 ? '#ff6a6a' : COL.blood;
+            ctx.fillRect(snap(x) - 1.5, snap(y) - 1.5, 3, 3);
+            ctx.fillStyle = `rgba(160,10,30,${0.5 * (1 - k)})`;
+            ctx.fillRect(snap(x - Math.cos(a + 1.57) * 4) - 0.75, snap(y - Math.sin(a + 1.57) * 3) - 0.75, 1.5, 1.5);
+            break;
+          }
+          case 'pillar': {
+            // colonna di sangue che si alza dal terreno
+            const hgt = 110 * Math.sin(Math.min(1, k * 2.2) * Math.PI / 2), w = 10 * (1 - k) + 2;
+            ctx.globalCompositeOperation = 'lighter';
+            const g = ctx.createLinearGradient(0, p.y - hgt, 0, p.y);
+            g.addColorStop(0, 'rgba(255,60,80,0)'); g.addColorStop(1, `rgba(255,40,60,${0.85 * (1 - k)})`);
+            ctx.fillStyle = g; ctx.fillRect(snap(p.x - w / 2), snap(p.y - hgt), w, hgt);
+            ctx.fillStyle = `rgba(255,210,210,${0.8 * (1 - k)})`; ctx.fillRect(snap(p.x) - 0.75, snap(p.y - hgt), 1.5, hgt);
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
+          // 'crater' è disegnato a terra (drawGroundFx)
           // 'corpse' è disegnato con gli sprite, in ordine di profondità
         }
       }

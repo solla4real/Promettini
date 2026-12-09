@@ -56,21 +56,28 @@ RG.ANIMATIONS = {
   // preavviso, impactFrame è l'istante del colpo, il resto è il recupero.
   baron: {
     path: 'assets/sprites/baron/',
-    frameW: 192, frameH: 192,
-    pivot: { x: 96, y: 180 },
+    frameW: 288, frameH: 208,
+    pivot: { x: 144, y: 196 },
+    // i fotogrammi sono a risoluzione doppia (piu' dettaglio): in gioco 1 px = 0.66 px mondo
+    scale: 0.66,
     anims: {
-      idle:   { frames: 10, fps: 8,  loop: true },
-      // corsa mentre insegue l'eroe
-      run:    { frames: 10, fps: 12, loop: true },
-      // pugno con fendente: carica, colpo (impatto), scia del fendente, recupero
-      punch:  { frames: 13, impactFrame: 9 },
-      // lancio dei coltelli: il coltello parte su impactFrame
-      throw:  { frames: 9,  impactFrame: 5 },
-      // evocazione: mano alzata, il portale si apre su impactFrame
-      summon: { frames: 5,  impactFrame: 4 },
-      // carica: si concentra (aura), poi lo scatto parte su impactFrame;
-      // durante lo scatto restano gli ultimi fotogrammi. La usa anche la corona di sangue.
-      charge: { frames: 8,  impactFrame: 6 },
+      // guardia con il respiro
+      idle:   { frames: 4, fps: 3,  loop: true },
+      // camminata mentre insegue l'eroe
+      run:    { frames: 8, fps: 10, loop: true },
+      // pugno con fendente: carica, colpo (impatto), scia, recupero
+      punch:  { frames: 8, impactFrame: 2 },
+      // lancio dei coltelli: i coltelli partono su impactFrame
+      throw:  { frames: 8, impactFrame: 4 },
+      // scatto: accovacciato, poi lo slancio con l'aura (ripetuto durante lo scatto)
+      dash:   { frames: 3, impactFrame: 1 },
+      // pugni carichi, montante, esplosione (impatto): la usa la corona di sangue;
+      // gli ultimi due fotogrammi chiudono anche lo scatto
+      blast:  { frames: 5, impactFrame: 2 },
+      // evocazione: urlo, il portale si apre su impactFrame
+      summon: { frames: 3, impactFrame: 1 },
+      // esplosione ad area: occhi rossi, si accovaccia, scoppio su impactFrame
+      burst:  { frames: 8, impactFrame: 5 },
     },
   },
 

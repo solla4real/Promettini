@@ -1086,7 +1086,7 @@
 
   function nextBossAttack(s, b) {
     if (!b.bag.length) {
-      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'dash', 'nova'];
+      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'burst', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'burst', 'dash', 'nova'];
       for (let i = b.bag.length - 1; i > 0; i--) { const j = (s.rng() * (i + 1)) | 0; [b.bag[i], b.bag[j]] = [b.bag[j], b.bag[i]]; }
       if (b.bag[0] === b.attack) b.bag.push(b.bag.shift());   // niente due attacchi uguali di fila
     }
@@ -1101,7 +1101,7 @@
     const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
     b.aimX = dx / d; b.aimY = dy / d;
     if (attack === 'dash') b.dashLen = D.dash.length;
-    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y });
+    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y, big: attack === 'slash' ? !!b.bigSlash : b.phase === 2 });
   }
 
   function updateBoss(s, dt) {
@@ -1150,12 +1150,13 @@
         // eroe a portata: pugno con fendente, prima degli altri attacchi
         if (dist < D.slash.trigger && b.slashCd <= 0 && b.t < (p2 ? 0.9 : 1.4)) {
           b.chain = 0; b.volleys = 0;
+          b.bigSlash = false;
           bossWindup(s, b, 'slash', p2 ? D.slash.windupPhase2 : D.slash.windup);
           break;
         }
         if (b.t <= 0) {
           const a = nextBossAttack(s, b);
-          const w = a === 'dash' ? (p2 ? D.dash.windupPhase2 : D.dash.windup) : D[a].windup;
+          const w = (a === 'dash' || a === 'burst') && p2 ? D[a].windupPhase2 : D[a].windup;
           b.chain = a === 'dash' && p2 ? D.dash.chainPhase2 - 1 : 0;
           b.volleys = a === 'fan' && p2 ? D.fan.volleysPhase2 - 1 : 0;
           bossWindup(s, b, a, w);
@@ -1183,7 +1184,7 @@
         if (b.dashLeft <= 0 || stuck) {
           if (stuck) s.events.push({ type: 'bossCrash', x: b.x + b.aimX * b.r, y: b.y + b.aimY * b.r });
           if (b.chain > 0) { b.chain--; bossWindup(s, b, 'dash', D.dash.chainWindup); }
-          else { b.state = 'recover'; b.t = b.tMax = 0.55; }
+          else { b.state = 'recover'; b.t = b.tMax = 0.9; }
         }
         break;
       }
@@ -1221,13 +1222,17 @@
     const ox = b.x + b.facing * 14, oy = b.y - 50;
     switch (b.attack) {
       case 'slash': {
-        const S = D.slash, h = s.hero;
+        const big = b.bigSlash, S = big ? D.slash.big : D.slash, h = s.hero;
         const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
         if (h.dodgeI > 0 && d - h.r <= S.range + C.hero.defense.dodge.nearMiss) dodged(s, { kind: 'boss', b, attack: 'slash' });
         else if (d - h.r <= S.range && (dx * b.aimX + dy * b.aimY) / d >= Math.cos(S.halfArc))
-          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * 1.4, { kind: 'boss', b, attack: 'slash' });
-        b.slashCd = S.cooldown;
-        s.events.push({ type: 'bossCast', attack: 'slash', x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * (big ? 1.8 : 1.4), { kind: 'boss', b, attack: 'slash' });
+        b.slashCd = D.slash.cooldown;
+        s.events.push({ type: 'bossCast', attack: 'slash', big, x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+        b.bigSlash = false;
+        if (b.state === 'stagger') break;          // parato: niente secondo fendente
+        // infuriato: dopo una breve pausa carica un secondo fendente più grande
+        if (p2 && !big && D.slash.big) { b.bigSlash = true; bossWindup(s, b, 'slash', D.slash.big.windup); return; }
         break;
       }
       case 'dash':
@@ -1247,6 +1252,12 @@
         s.events.push({ type: 'bossCast', attack: 'nova', x: b.x, y: b.y - 40 });
         break;
       }
+      case 'burst': {
+        const B = D.burst, h = s.hero;
+        if (Math.hypot(h.x - b.x, h.y - b.y) - h.r <= B.radius) hurtHero(s, B.damage, b.x, b.y, C.hero.knockback * B.knockback, { kind: 'boss', b, attack: 'burst' });
+        s.events.push({ type: 'bossCast', attack: 'burst', x: b.x, y: b.y, r: B.radius, big: p2 });
+        break;
+      }
       case 'summon': {
         const M = D.summon, n = p2 ? M.countPhase2 : M.count;
         const hpMult = waveParams(Math.max(1, s.wave), s.zone.def).hpMult;
@@ -1262,7 +1273,8 @@
       }
     }
     if (b.state === 'stagger') return;            // fendente parato: barcolla invece di recuperare
-    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : 0.6;
+    // dopo ogni attacco resta fermo un attimo: è la finestra per colpirlo
+    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : b.attack === 'burst' ? 1.0 : 0.85;
   }
 
   function bossDefeated(s, b) {

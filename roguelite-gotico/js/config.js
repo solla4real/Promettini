@@ -248,24 +248,28 @@ RG.CONFIG = {
       name: 'Lord Silas Thorne',
       title: "Il Barone dell'Abbazia",
       radius: 22,
-      hp: 3600,
+      hp: 2200,
       speed: 78, speedPhase2: 96,
-      contactDamage: 16, contactCooldown: 1.0,
+      contactDamage: 8, contactCooldown: 1.2,
       knockbackTaken: 0.08,          // quanto lo spostano i pugni (1 = come un vampiro)
       intro: 2.2,                    // entrata in scena, invulnerabile
       phase2At: 0.5,                 // sotto metà salute si infuria
       rage: 1.4,                     // pausa invulnerabile del cambio di fase
-      gap: [1.3, 2.0], gapPhase2: [0.8, 1.3],   // inseguimento tra un attacco e l'altro
+      gap: [1.8, 2.6], gapPhase2: [1.2, 1.8],   // inseguimento tra un attacco e l'altro
       // Scatto d'ombra: una linea rossa a terra mostra dove passerà
-      dash: { windup: 0.8, windupPhase2: 0.6, chainWindup: 0.42, speed: 760, length: 420, damage: 20, chainPhase2: 2 },
+      dash: { windup: 0.95, windupPhase2: 0.75, chainWindup: 0.55, speed: 700, length: 400, damage: 14, chainPhase2: 2 },
       // Ventaglio di coltelli: lanciati a ventaglio verso l'eroe
-      fan: { windup: 0.65, count: 5, countPhase2: 7, spread: 0.9, speed: 230, damage: 10, radius: 7, volleysPhase2: 2 },
+      fan: { windup: 0.8, count: 5, countPhase2: 7, spread: 0.9, speed: 210, damage: 7, radius: 7, volleysPhase2: 2 },
       // Evocazione: apre un portale e ne escono zombie
-      summon: { windup: 0.85, type: 'zombie', count: 4, countPhase2: 6, cooldown: 12 },
+      summon: { windup: 0.95, type: 'zombie', count: 3, countPhase2: 5, cooldown: 14 },
       // Pugno con fendente: se l'eroe è vicino, un arco rosso a terra mostra dove colpirà
-      slash: { windup: 0.6, windupPhase2: 0.45, trigger: 120, range: 115, halfArc: 1.15, damage: 18, cooldown: 2.5 },
+      slash: { windup: 0.75, windupPhase2: 0.6, trigger: 110, range: 110, halfArc: 1.05, damage: 12, cooldown: 4,
+              // fase 2: dopo il primo fendente ne carica un secondo, piu' grande
+              big: { windup: 0.7, range: 165, halfArc: 1.4, damage: 15 } },
+      // Esplosione di sangue: un cerchio a terra si riempie, poi scoppia tutto intorno al boss
+      burst: { windup: 1.3, windupPhase2: 1.05, radius: 140, damage: 15, knockback: 1.8 },
       // Corona di sangue (solo fase 2): cerchio a terra, poi un anello di dardi
-      nova: { windup: 1.0, count: 18, speed: 165, damage: 10, radius: 7 },
+      nova: { windup: 1.1, count: 14, speed: 150, damage: 7, radius: 7 },
       drop: { gems: 14, gemValue: 6, coins: 12, coinValue: 4, heal: 0.3 },
     },
   },
