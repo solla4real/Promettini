@@ -306,6 +306,7 @@
       speed: H.speed * (1 + bonus('speed')),
       magnet: C.xp.magnet * (1 + bonus('magnet')),
       regen: lv('regen') * per('regen') + chest('regen'),
+      xpMult: 1 + bonus('xp'),            // level up + bottega + casse
       armor: Math.min(0.75, lv('armor') * per('armor') + chest('armor')),
     };
     s.hero.st = st;
@@ -405,7 +406,7 @@
     s.enemies.length = 0; s.shots.length = 0;
     s.boss = null; s.exit = null; s.flow = null;
     // gemme e monete rimaste nella zona vecchia vengono raccolte
-    for (const g of s.gems) gainXp(s, g.v * (1 + (s.perks.xp || 0)));
+    for (const g of s.gems) gainXp(s, g.v * s.hero.st.xpMult);
     for (const c of s.coinDrops) s.coins += c.v * (1 + (s.perks.coins || 0));
     s.gems.length = 0; s.coinDrops.length = 0;
     s.chests.length = 0;
@@ -1186,7 +1187,7 @@
 
   function updatePickups(s, dt) {
     attract(s, s.gems, dt, (g) => {
-      gainXp(s, g.v * (1 + (s.perks.xp || 0)));
+      gainXp(s, g.v * s.hero.st.xpMult);
       s.events.push({ type: 'xp', x: g.x, y: g.y, v: g.v });
     });
     attract(s, s.coinDrops, dt, (c) => {

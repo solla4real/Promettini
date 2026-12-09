@@ -170,6 +170,7 @@ RG.CONFIG = {
     { id: 'magnet', icon: '✦', name: "Richiamo dell'alba", max: 4, per: 0.4,  desc: (v) => `+${Math.round(v * 100)}% raggio di raccolta` },
     { id: 'regen',  icon: '☀', name: 'Respiro profondo',  max: 4, per: 0.6,  desc: (v) => `Recuperi ${String(v).replace('.', ',')} salute al secondo` },
     { id: 'armor',  icon: '🛡', name: 'Pelle temprata',    max: 4, per: 0.1,  desc: (v) => `-${Math.round(v * 100)}% danni subiti` },
+    { id: 'xp',     icon: '📜', name: 'Sete di sapere',    max: 4, per: 0.15, desc: (v) => `Esperienza raccolta ×${(1 + v).toFixed(2).replace(/0$/, '').replace('.', ',')}` },
   ],
   // Se tutti i potenziamenti sono al massimo si offre questa.
   fallbackUpgrade: { id: 'heal', icon: '🍷', name: 'Tè caldo', max: Infinity, per: 0.4, desc: () => 'Recuperi il 40% della salute' },
@@ -296,6 +297,7 @@ RG.CONFIG = {
       { id: 'magnet', value: 0.25 },   // +25% raggio di raccolta
       { id: 'regen',  value: 0.3 },    // +0,3 salute al secondo
       { id: 'armor',  value: 0.05 },   // -5% danni subiti (in tutto al massimo -75%)
+      { id: 'xp',     value: 0.2 },    // esperienza raccolta ×1,2 (si somma agli altri bonus)
     ],
     rare: { chance: 0.2, mult: 2 },    // "Benedizione dell'alba": valore doppio
     // animazione del potenziamento (tempo fermo): la luce entra in Julius
