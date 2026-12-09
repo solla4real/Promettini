@@ -102,8 +102,9 @@ Tutto l'audio è **generato dal gioco** con Web Audio (`js/audio.js`): niente fi
 
 - **Musica**, un brano per momento, con dissolvenza quando si cambia. Lo stile predefinito è quello delle **sigle degli anime d'azione** (`audio.style: 'sigla'` in `js/config.js`): chitarre distorte, basso slap, ottoni, coro, batteria. Melodie e riff sono originali.
   - Menu, *Alba Cremisi* (la "sigla"): intro con riff di ottoni, strofa funky, ponte che sale, ritornello, stacco e ritornello finale un tono sopra. Circa 50 secondi, poi ricomincia.
-  - Zona 1, *Pugni all'alba*: rock d'azione in re minore, prima slap e ottoni, poi chitarra solista.
-  - Boss, *Il Barone*: riff pesante in mi minore con coro e ottoni; quando il barone si infuria la musica sale di mezzo tono e la cassa raddoppia.
+  - Zona 1, *Viaggio bizzarro* (dal testo di andrea: avventura bizzarra, rock orchestrale, basso funky, ottoni jazz, synth misteriosi): parte misteriosa con synth ed eco e archi, cresce, poi esplode nel tema d'avventura (ottoni jazz e slap funky) e in un ritornello alla chitarra con gli archi. L'introduzione suona una volta sola, poi gira il tema.
+  - Boss, *Scontro soprannaturale* (dal testo di andrea: rock orchestrale epico e minaccioso): introduzione oscura con archi a tremolo, timpani e ottoni gravi, un colpo secco e una pausa, poi esplode il riff con il tema ricorrente agli ottoni; stacchi improvvisi con silenzi e ritmo spezzato, mezzo tempo pesante con gli archi che corrono, e il tema alla chitarra. Quando il barone si infuria sale di mezzo tono e la cassa raddoppia.
+  - Le versioni rock precedenti restano per confronto: `RG.audio.test('sigla.borgoRock')`, `RG.audio.test('sigla.bossRock')`.
   - Zona 2, *Minuetto della Magione*: minuetto in do minore al clavicembalo e carillon, con il ticchettio del pendolo.
   - Con `audio.style: 'gotico'` menu, zona 1 e boss tornano alla prima versione (organo, clavicembalo, coro). Da console: `RG.audio.test('gotico.boss')` o `RG.audio.test('sigla.boss')`.
   - Dopo la vittoria sul boss la musica tace (fanfara e passaggio di luce); alla morte parte un accordo che scende. Durante il level up la musica si fa ovattata.

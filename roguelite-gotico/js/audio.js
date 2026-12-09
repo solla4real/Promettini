@@ -33,7 +33,7 @@
 
   // ---------- contesto e mixer ----------
   const AC = window.AudioContext || window.webkitAudioContext;
-  let ctx = null, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf;
+  let ctx = null, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf, echoIn;
 
   function init() {
     if (ctx || !AC) return;
@@ -66,6 +66,11 @@
     reverb.buffer = ir;
     revSend = ctx.createGain(); revSend.gain.value = 0.32;
     revSend.connect(reverb); reverb.connect(master);
+    // eco (per il synth misterioso): ritardo con ritorno filtrato
+    echoIn = ctx.createGain();
+    const dl = ctx.createDelay(1), fb = ctx.createGain(), ef = filt('lowpass', 2200), eo = ctx.createGain();
+    dl.delayTime.value = 0.34; fb.gain.value = 0.4; eo.gain.value = 0.7;
+    echoIn.connect(dl); dl.connect(ef); ef.connect(fb); fb.connect(dl); ef.connect(eo); eo.connect(musicBus);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const nd = noiseBuf.getChannelData(0);
     for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
@@ -109,9 +114,9 @@
   const hz = (n) => 440 * Math.pow(2, (n - 69) / 12);
   // accordo 'Am', 'F', 'E', 'Bb', 'A7', 'Ddim' → { root (MIDI ottava 3), notes (intervalli) }
   function chord(name) {
-    const m = /^([A-G])(#|b)?(m|dim|7|m7)?$/.exec(name);
+    const m = /^([A-G])(#|b)?(maj7|m7|m|dim|7)?$/.exec(name);
     const root = 48 + NAMES_[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
-    const iv = { m: [0, 3, 7], dim: [0, 3, 6], 7: [0, 4, 7, 10], m7: [0, 3, 7, 10] }[m[3]] || [0, 4, 7];
+    const iv = { m: [0, 3, 7], dim: [0, 3, 6], 7: [0, 4, 7, 10], m7: [0, 3, 7, 10], maj7: [0, 4, 7, 11] }[m[3]] || [0, 4, 7];
     return { root, iv };
   }
   // Melodia scritta a battute: 'A4 . C5 E5 - D5 | ...'. Ogni gettone dura `slot`
@@ -479,17 +484,21 @@
       total += s.bars;
       return o;
     });
+    // dopo il primo giro si riparte dalla sezione loopFrom (l'introduzione suona una volta sola)
+    const loopStart = def.loopFrom ? secs[def.loopFrom].start : 0;
+    const band = def.band || rockBand;
     return {
       bpm: def.bpm, meter: 4, gain: def.gain,
       play(step, t, p) {
-        const barAbs = Math.floor(step / 16) % total, pos = step % 16;
+        const bar = Math.floor(step / 16), pos = step % 16;
+        const barAbs = bar < total ? bar : loopStart + (bar - total) % (total - loopStart);
         const sec = secs.find((s) => barAbs >= s.start && barAbs < s.start + s.bars);
         const bi = barAbs - sec.start, hot = p.intensity > 0.5;
         const key = (sec.key || 0) + (hot && def.rageKey ? def.rageKey : 0);
         const c = chord(sec.chords[bi % sec.chords.length]);
         c.root += key;
         const mm = sec.m ? sec.m.map[(bi * 16 + pos) % sec.m.len] : null;
-        rockBand(sec.style, { c, pos, bi, bars: sec.bars, t, s: p.s16, b: p.bus, hot, last: bi === sec.bars - 1,
+        band(sec.style, { c, pos, bi, bars: sec.bars, t, s: p.s16, b: p.bus, hot, last: bi === sec.bars - 1,
           m: mm ? { n: mm.n + key, len: mm.len } : null });
       },
     };
@@ -632,14 +641,205 @@
     ],
   });
 
+
+  // ---------- colonna sonora "avventura bizzarra" (zona 1 e boss) ----------
+  Object.assign(INST, {
+    // archi: tenuti, a tremolo (trem) o staccati (stacc)
+    strings(n, t, d, v, bus, mode) {
+      const g = ctx.createGain(), lp = filt('lowpass', mode === 'stacc' ? 2600 : 2000, 0.8);
+      if (mode === 'stacc') env(g, t, 0.006, v, 0.05, 0.0001);
+      else env(g, t, Math.min(0.25, d * 0.3), v, 0.4, v * 0.9, t + d);
+      const end = mode === 'stacc' ? t + 0.3 : t + d + 0.5;
+      let dest = lp;
+      if (mode === 'trem') {
+        const tg = ctx.createGain(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+        tg.gain.value = 0.6; lfo.frequency.value = 12; lg.gain.value = 0.4;
+        lfo.connect(lg); lg.connect(tg.gain); lfo.start(t); lfo.stop(end);
+        tg.connect(lp); dest = tg;
+      }
+      for (const dt of UNI3) osc('sawtooth', hz(n), t, end, dest, dt);
+      lp.connect(g); out(g, bus, 0.5);
+    },
+    // synth misterioso: onda quadra con filtro risonante ed eco
+    synth(n, t, d, v, bus) {
+      const g = ctx.createGain(), lp = filt('lowpass', 3000, 7);
+      lp.frequency.setValueAtTime(3200, t); lp.frequency.exponentialRampToValueAtTime(500, t + Math.max(0.12, d));
+      env(g, t, 0.004, v, Math.max(0.08, d * 0.5), 0.0001);
+      osc('square', hz(n), t, t + d + 0.6, lp);
+      lp.connect(g); out(g, bus, 0.3);
+      const e = ctx.createGain(); e.gain.value = 0.55; g.connect(e); e.connect(echoIn);
+    },
+  });
+
+  function advBand(style, x) {
+    const { c, pos, bi, t, s, b, m, hot, last } = x;
+    const gr = c.root - (c.root >= 52 ? 12 : 0), br = c.root - 12, triad = c.iv.slice(0, 3), beat = pos % 4 === 0;
+    const arp = (v) => { if (pos % 2 === 0) { const k = [0, 1, 2, 3, 2, 1, 2, 3][(pos / 2) % 8] % c.iv.length; INST.synth(c.root + 24 + c.iv[k], t, s * 0.9, v, b); } };
+    const funk = (v) => {
+      const at = { 0: [0, false], 3: [12, true], 6: [0, false], 7: [0, false], 8: [0, false], 10: [12, true], 11: [7, false], 14: [10, true] }[pos];
+      if (at) INST.slap(br + at[0], t, s * (pos === 0 ? 1.6 : 0.8), v * (at[1] ? 0.8 : 1), b, at[1]);
+    };
+    switch (style) {
+      // ZONA 1 — introduzione misteriosa che cresce piano
+      case 'mystery':
+        if (pos === 0) { for (const i of triad) INST.strings(c.root + i, t, s * 15.5, 0.016, b); INST.bass(br, t, s * 14, 0.1, b); }
+        arp(0.03);
+        if (bi >= 4) { if (pos === 0 || pos === 10) DRUM.kick(t, 0.3, b); if (pos % 2 === 0) DRUM.hat(t, 0.025, b); }
+        if (last && pos >= 8) DRUM.snare(t, 0.04 + (pos - 8) * 0.018, b);
+        if (m) INST.synth(m.n, t, m.len * s, 0.07, b);
+        break;
+      case 'build':
+        if (beat) DRUM.kick(t, 0.45, b);
+        if (pos === 12 && !last) DRUM.snare(t, 0.2, b);
+        if (last && pos % 2 === 0) DRUM.snare(t, 0.08 + pos * 0.012, b);
+        if (pos % 2 === 0) DRUM.hat(t, 0.04, b, pos % 4 === 2);
+        funk(0.13); arp(0.025);
+        if (pos === 0) for (const i of triad) INST.strings(c.root + 12 + i, t, s * 15.5, 0.012 + bi * 0.004, b);
+        if (pos === 0 && bi >= 2) for (const i of triad) INST.brass(c.root + 12 + i, t, s * 14, 0.018 + bi * 0.006, b);
+        break;
+      // tema d'avventura: ottoni jazz, slap e chitarra funky
+      case 'hookA':
+        if (pos === 0 || pos === 7 || pos === 10) DRUM.kick(t, 0.5, b);
+        if (pos === 4 || pos === 12) DRUM.snare(t, 0.22, b);
+        if (pos === 14) DRUM.snare(t, 0.05, b);
+        DRUM.hat(t, pos % 2 ? 0.025 : 0.05, b, pos === 6);
+        if (pos === 0 && bi % 4 === 0) DRUM.crash(t, 0.11, b);
+        funk(0.17);
+        if (pos === 2 || pos === 6 || pos === 10 || pos === 14) INST.guitar(gr, t, s, 0.06, b, true);
+        if (pos === 0) for (const i of c.iv) INST.strings(c.root + 12 + i, t, s * 15.5, 0.008, b);
+        if (m) { INST.brass(m.n, t, m.len * s * 0.85, 0.07, b); INST.brass(m.n - 12, t, m.len * s * 0.85, 0.035, b); }
+        break;
+      // ritornello: la chitarra canta, gli archi sostengono, gli ottoni rispondono
+      case 'hookB':
+        if (beat || pos === 10) DRUM.kick(t, 0.55, b);
+        if (pos === 4 || pos === 12) DRUM.snare(t, 0.25, b);
+        if (pos % 2 === 0) DRUM.hat(t, 0.06, b, pos % 4 === 2);
+        if (pos === 0 && bi % 4 === 0) DRUM.crash(t, 0.13, b);
+        if (pos % 2 === 0) INST.slap(br + (pos === 14 ? 12 : 0), t, s * 1.6, 0.16, b, pos === 14);
+        if (pos % 4 === 2) INST.guitar(gr, t, s * 1.5, 0.06, b);
+        if (pos === 0) for (const i of c.iv) INST.strings(c.root + 12 + i, t, s * 15.5, 0.016, b);
+        if (pos === 14 && bi % 2 === 1) for (const i of c.iv) INST.brass(c.root + 12 + i, t, s * 1.5, 0.03, b);
+        if (last && pos >= 12) DRUM.tom(t, 0.3, b, 230 - (pos - 12) * 25);
+        if (m) INST.gtrLead(m.n, t, m.len * s * 0.95, 0.07, b);
+        break;
+      case 'interlude':  // torna il mistero sopra il groove
+        if (pos === 0 || pos === 10) DRUM.kick(t, 0.4, b);
+        if (pos === 12) DRUM.snare(t, 0.15, b);
+        if (pos % 2 === 0) DRUM.hat(t, 0.03, b);
+        if (last && pos >= 8) DRUM.snare(t, 0.06 + (pos - 8) * 0.02, b);
+        if (pos === 0 || pos === 6 || pos === 8) INST.slap(br, t, s * 1.5, 0.14, b, false);
+        arp(0.035);
+        if (pos === 0 && bi % 2 === 0) for (const i of c.iv) INST.brass(c.root + 12 + i, t, s * 3, 0.03, b);
+        if (pos === 0) for (const i of triad) INST.strings(c.root + i, t, s * 15.5, 0.014, b);
+        break;
+
+      // BOSS — introduzione oscura: archi a tremolo, timpani, ottoni gravi, poi una pausa
+      case 'dark':
+        if (!last) {
+          if (pos === 0) { for (const i of triad) INST.strings(c.root + i, t, s * 15.5, 0.022, b, 'trem'); INST.grind(br - 12, t, s * 15, 0.06, b); }
+          if (pos === 0 || (bi >= 1 && pos === 8) || (bi === 2 && pos >= 12 && pos % 2 === 0)) DRUM.timpani(t, 0.45, b, br - 12);
+          if (pos === 0) for (const i of triad) INST.choir(c.root + i, t, s * 15.5, 0.02, b);
+          if (m) INST.brass(m.n, t, m.len * s * 0.95, 0.06, b);
+        } else if (pos === 0) {
+          // colpo secco e poi silenzio: la pausa drammatica prima dell'esplosione
+          DRUM.timpani(t, 0.7, b, br - 12); DRUM.crash(t, 0.12, b); DRUM.kick(t, 0.7, b);
+          for (const i of triad) INST.brass(c.root + 12 + i, t, s * 3, 0.05, b);
+          INST.guitar(gr, t, s * 3, 0.1, b);
+        }
+        break;
+      case 'explode':    // esplode il tema della battaglia
+      case 'theme': {
+        const dbl = hot || style === 'theme';
+        if (dbl ? pos % 2 === 0 || pos === 3 : [0, 2, 3, 8, 10, 11].includes(pos)) DRUM.kick(t, 0.55, b);
+        if (pos === 4 || pos === 12) DRUM.snare(t, 0.26, b);
+        DRUM.hat(t, pos % 2 ? 0.02 : 0.05, b);
+        if (pos === 0 && bi % 4 === 0) DRUM.crash(t, 0.13, b);
+        if (pos === 0 || pos === 6 || pos === 12) INST.guitar(gr, t, s * (pos === 12 ? 3.5 : 5.5), 0.09, b);
+        else INST.guitar(gr, t, s, 0.065, b, true);
+        if (pos % 2 === 0) INST.grind(br, t, s * 1.6, pos % 4 === 0 ? 0.13 : 0.09, b);
+        if (style === 'theme') INST.strings(c.root + 24 + [0, 7, 12, 7][pos % 4], t, s, 0.03, b, 'stacc');
+        if (pos === 0) for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15.5, 0.022, b);
+        if (last && pos >= 12) DRUM.tom(t, 0.32, b, 240 - (pos - 12) * 25);
+        if (m) {
+          if (style === 'theme') { INST.gtrLead(m.n, t, m.len * s * 0.95, 0.065, b); INST.brass(m.n - 12, t, m.len * s * 0.9, 0.05, b); }
+          else { INST.brass(m.n, t, m.len * s * 0.9, 0.075, b); INST.brass(m.n - 12, t, m.len * s * 0.9, 0.04, b); }
+        }
+        break;
+      }
+      case 'stop': {     // stacchi improvvisi: colpi tutti insieme e silenzi, ritmo spezzato
+        const hits = bi === 0 ? [0, 3] : [0, 3, 6, 9];
+        if (hits.includes(pos)) {
+          DRUM.kick(t, 0.7, b); DRUM.crash(t, 0.09, b); DRUM.timpani(t, 0.4, b, br - 12);
+          INST.guitar(gr, t, s * 2.5, 0.1, b); INST.grind(br, t, s * 2, 0.15, b);
+          for (const i of triad) INST.brass(c.root + 12 + i, t, s * 2.4, 0.04, b);
+        }
+        if (pos >= 12) DRUM.snare(t, 0.1 + (pos - 12) * 0.04, b);
+        if (bi === 1 && pos >= 12) DRUM.tom(t, 0.3, b, 220 - (pos - 12) * 25);
+        break;
+      }
+      case 'halftime':   // cambio di passo: mezzo tempo pesante con gli archi che corrono sotto
+        if (pos === 0 || pos === 10 || (hot && pos === 3)) DRUM.kick(t, 0.6, b);
+        if (pos === 8) DRUM.snare(t, 0.3, b);
+        if (pos % 4 === 0) DRUM.hat(t, 0.05, b, true);
+        if (pos === 0) { INST.guitar(gr, t, s * 15, 0.09, b); INST.grind(br, t, s * 15, 0.09, b); }
+        INST.strings(c.root + 12 + [0, 7, 12, 7, 0, 3, 7, 3][pos % 8] , t, s, 0.03, b, 'stacc');
+        if (pos === 0) for (const i of triad) INST.choir(c.root + 12 + i, t, s * 15.5, 0.028, b);
+        if (m) INST.brass(m.n, t, m.len * s * 0.95, 0.07, b);
+        if (last && pos >= 8 && pos % 2 === 0) DRUM.snare(t, 0.1 + (pos - 8) * 0.025, b);
+        break;
+    }
+  }
+
+  // ZONA 1 — "Viaggio bizzarro": comincia misteriosa (synth ed eco, archi),
+  // cresce, poi esplode nel tema d'avventura (ottoni jazz, slap funky) e nel
+  // ritornello alla chitarra. Dopo il primo giro riparte dal tema.
+  const borgoAdv = song({
+    bpm: 132, gain: 0.75, band: advBand, loopFrom: 2,
+    sections: [
+      { bars: 8, style: 'mystery', chords: ['Am', 'Am', 'Fmaj7', 'E7', 'Am', 'Am', 'Dm7', 'E7'], mel:
+        'A4 - - - . . . . | C5 - B4 - Bb4 - A4 - | . . E5 - - - D#5 - | E5 - - - . . . . |' +
+        'A4 - - - . . C5 - | E5 - D#5 - D5 - C#5 - | D5 - - - F5 - - - | G#4 - - - B4 - D5 - ' },
+      { bars: 4, style: 'build', chords: ['Am7', 'Am7', 'Fmaj7', 'E7'] },
+      { bars: 8, style: 'hookA', chords: ['Am7', 'D7', 'Am7', 'D7', 'Fmaj7', 'E7', 'Am7', 'E7'], mel:
+        'E5 . G5 A5 . C6 - A5 | F#5 - - - . . E5 F#5 | A5 . G5 E5 . D5 - C5 | D5 - - - . . . . |' +
+        'E5 . F5 A5 . C6 - E6 | D6 - - - B5 - G#5 - | A5 . E5 . G5 . A5 C6 | B5 - - - . . . . ' },
+      { bars: 8, style: 'hookB', chords: ['Dm7', 'G7', 'Cmaj7', 'Fmaj7', 'Bdim', 'E7', 'Am7', 'E7'], mel:
+        'F5 - - - E5 - D5 - | B4 - - - D5 - G5 - | E5 - - - - - G5 - | A5 - - - G5 - F5 - |' +
+        'D5 - F5 - Ab5 - - - | G#5 - - - E5 - B4 - | C5 - E5 - A5 - - - | B5 - - - G#5 - . . ' },
+      { bars: 4, style: 'interlude', chords: ['Am7', 'Am7', 'Fmaj7', 'E7'] },
+    ],
+  });
+
+  // BOSS — "Scontro soprannaturale": introduzione oscura con pausa, esplosione,
+  // stacchi e cambi di ritmo, mezzo tempo pesante e il tema ricorrente.
+  // Quando il barone si infuria sale di mezzo tono e la cassa raddoppia.
+  const bossAdv = song({
+    bpm: 158, gain: 0.58, band: advBand, rageKey: 1, loopFrom: 1,
+    sections: [
+      { bars: 4, style: 'dark', chords: ['Em', 'F', 'Em', 'B'], mel:
+        'E4 - - - - - - - | F4 - - - - - E4 - | E4 - - - G4 - F#4 - | . . . . . . . . ' },
+      { bars: 8, style: 'explode', chords: ['Em', 'Em', 'C', 'B', 'Em', 'Em', 'F', 'B'], mel:
+        'E5 - - B4 E5 - F5 - | G5 - F5 - E5 - - - | E5 - - C5 E5 - G5 - | F#5 - - - D#5 - B4 - |' +
+        'E5 - - B4 E5 - F5 - | G5 - A5 - B5 - - - | C6 - B5 - A5 - F5 - | D#5 - - - - - . . ' },
+      { bars: 2, style: 'stop', chords: ['C', 'B'] },
+      { bars: 4, style: 'halftime', chords: ['Am', 'Am', 'Em', 'Em'], mel:
+        'A4 - - - - - - - | C5 - - - B4 - - - | E5 - - - - - - - | G5 - - - F#5 - D#5 - ' },
+      { bars: 8, style: 'theme', chords: ['Em', 'C', 'Am', 'B', 'Em', 'C', 'F', 'B'], mel:
+        'B5 - - - G5 - E5 - | C6 - - - B5 - G5 - | A5 - - - C6 - E6 - | D#6 - - - B5 - - - |' +
+        'E6 - D6 - B5 - G5 - | C6 - B5 - G5 - E5 - | F5 - A5 - C6 - B5 A5 | B5 - - - - - . . ' },
+    ],
+  });
+
   // Stile della musica (RG.CONFIG.audio.style): 'sigla' = rock da sigla anime
   // (predefinito), 'gotico' = organo e clavicembalo. La Magione resta un minuetto.
-  const ROCK = { title: sigla, borgo: borgoRock, boss: bossRock, magione: GOTHIC.magione };
+  const ROCK = { title: sigla, borgo: borgoAdv, boss: bossAdv, magione: GOTHIC.magione };
+  const EXTRA = { 'sigla.borgoRock': borgoRock, 'sigla.bossRock': bossRock };   // versioni precedenti, per confronto
   const TRACKS = CFG.style === 'gotico' ? GOTHIC : ROCK;
   // tutte le versioni, per le prove: RG.audio.test('gotico.boss')
   const ALL = Object.assign({}, TRACKS);
   for (const k in GOTHIC) ALL['gotico.' + k] = GOTHIC[k];
   for (const k in ROCK) ALL['sigla.' + k] = ROCK[k];
+  Object.assign(ALL, EXTRA);
 
   // ---------- lettore dei brani ----------
   const players = [];            // brano in corso e quelli che stanno sfumando
@@ -1041,7 +1241,7 @@
     test(name) { unlock(); if (ALL[name]) startTrack(name); else sfx(name); },
     // per i test: registra `secs` secondi di un brano o un effetto senza suonarli (Promise di AudioBuffer)
     render(name, secs, opts) {
-      const saved = [ctx, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf];
+      const saved = [ctx, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf, echoIn];
       const off = new OfflineAudioContext(2, Math.ceil(44100 * secs), 44100);
       buildGraph(off);
       musicBus.gain.value = settings.music * settings.music * 0.9; sfxBus.gain.value = settings.sfx * settings.sfx;
@@ -1050,7 +1250,7 @@
         const p = { bus: tb, s16: 60 / tr.bpm / 4, intensity: (opts && opts.intensity) || 0 };
         for (let st = 0, t = 0.05; t < secs; st++, t += p.s16) tr.play(st, t, p);
       } else SFX[name](0.02, sfxBus, opts);
-      [ctx, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf] = saved;
+      [ctx, master, musicBus, musicFilter, sfxBus, reverb, revSend, noiseBuf, echoIn] = saved;
       return off.startRendering();
     },
   };
