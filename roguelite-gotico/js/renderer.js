@@ -41,6 +41,7 @@
     let camX = 0, camY = 0;
     let groundFor = null, ground = null;
     let shake = 0;
+    let flashT = 0;   // lampo dell'esplosione furiosa del boss
     const particles = [];   // effetti brevi in coordinate del mondo
     const texts = [];       // numeri dei danni
     let clock = 0;
@@ -57,26 +58,55 @@
     // boss: fotogrammi da assets/sprites/baron/ (se ci sono tutti), altrimenti sprite provvisorio
     const BDEF = RG.ANIMATIONS.baron;
     const baronSet = RG.loadAnimSet(BDEF);
+    // nemici: fotogrammi da assets/sprites/<nemico>/ (per ognuno, se ci sono tutti)
+    const ENEMY_ART = {};
+    for (const t of ['vampire', 'zombie', 'hound', 'butler', 'bat']) ENEMY_ART[t] = { def: RG.ANIMATIONS[t], set: RG.loadAnimSet(RG.ANIMATIONS[t]) };
+    const artOf = (t) => (ENEMY_ART[t] && ENEMY_ART[t].set.ready ? ENEMY_ART[t] : null);
+    const FX = RG.CONFIG.effects || {};
+    let kickX = 0, kickY = 0;       // scossa direzionale (spinta nella direzione del colpo)
+    let impact = null;              // lampo del colpo finale { x, y, t, life } (coordinate del mondo)
+    let slowFx = null;              // velo del rallentatore della schivata perfetta { t, life }
+    const combo = { n: 0, t: 9 };   // contatore dei colpi a segno di fila
+    let lastFin = false;            // il pugno in corso è il colpo finale della combo
+    // casse (js/chests.js): fotogrammi e stato dell'animazione del potenziamento
+    const chestArt = RG.buildChestSprites();
+    const RW = { burst: 0.7, rise: 1.3, fly: 1.95 };   // tempi dell'animazione (absorbAt e life nel config)
+    let rwFx = null;                                    // { ref, burst, gogo } per l'animazione in corso
     const knifeImg = new Image();
     knifeImg.src = BDEF.path + 'knife.png';
     let heroRef = null;            // l'eroe della partita in corso, per gli eventi dell'animazione
     let defeatDoneAt = -1;         // quando è finita l'animazione di sconfitta (per la scritta)
     let gameRef = null;
     anim.on.impact = () => {
-      // fotogramma d'impatto: onda d'urto e scintille sul pugno, piccola scossa
+      // fotogramma d'impatto: scia del braccio, taglio d'aria davanti al pugno,
+      // schegge di luce; nel colpo finale anche l'onda solare
       const h = heroRef; if (!h) return;
       const f = h.facing, bx = h.x + f * 44, by = h.y - 52;
-      for (let i = 0; i < 3; i++) particles.push(spark(bx, by, COL.gold));
-      particles.push({ kind: 'shock', x: bx + f * 6, y: by, f, t: 0, life: 0.2 });
-      shake = Math.max(shake, 1.5);
+      particles.push({ kind: 'trail', x: h.x + f * 8, y: by + 1, x2: bx + f * 4, f, t: 0, life: lastFin ? 0.16 : 0.1, big: lastFin });
+      particles.push({ kind: 'aircut', x: bx, y: by, f, t: 0, life: lastFin ? 0.22 : 0.13, big: lastFin });
+      for (let i = 0; i < (lastFin ? 8 : 3); i++) particles.push(streak(bx, by, f, 0, lastFin ? 1.4 : 0.8));
+      if (lastFin) {
+        particles.push({ kind: 'sunring', x: bx + f * 8, y: by, t: 0, life: 0.24, rot: Math.random() });
+        kick(f, 0, 4);
+      } else kick(f, 0, 1.5);
+      shake = Math.max(shake, lastFin ? 3 : 1.2);
     };
     anim.on.frame = (name, i) => {
       const h = heroRef; if (!h) return;
       const A = JDEF.anims[name];
       if (name === 'run' && (A.dustFrames || []).includes(i)) particles.push(dust(h.x - h.facing * (6 + Math.random() * 6), h.y));
-      if (name === 'attack' && i === A.ghostFrame && h.punchCount % 2 === 0) {
+      if (name === 'attack' && (i === A.ghostFrame || (lastFin && i === A.ghostFrame + 1)) && (lastFin || h.punchCount % 2 === 0)) {
+        // scia dorata: nel colpo finale due sagome, più lunghe
         const fr = juliusSet.frames.attack[i];
-        if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x - h.facing * 7, y: h.y, f: h.facing, t: 0, life: 0.14 });
+        if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x - h.facing * (lastFin ? 12 : 7), y: h.y, f: h.facing, t: 0, life: lastFin ? 0.22 : 0.14 });
+      }
+      if (name === 'dash') {
+        // scia dorata dello scatto: una sagoma per fotogramma, più luminosa
+        if ((A.ghostFrames || []).includes(i)) {
+          const fr = juliusSet.frames.dash[i];
+          if (fr) particles.push({ kind: 'ghost', img: fr.ghost, x: h.x, y: h.y, f: h.facing, t: 0, life: 0.3, alpha: 0.55, still: true });
+        }
+        if (i === 0 || i === 4) for (let k = 0; k < 4; k++) particles.push(dust(h.x - h.facing * (4 + Math.random() * 10), h.y));
       }
       if (name === 'defeat' && i === A.landFrame) {
         for (let k = 0; k < 10; k++) particles.push(dust(h.x + (Math.random() - 0.5) * 40, h.y));
@@ -116,15 +146,87 @@
             if (ev.n % 2) for (let i = 0; i < 2; i++) particles.push(spark(bx, by, COL.gold));
             break;
           }
+          case 'dodge':
+            anim.play('dash', { restart: true });
+            for (let i = 0; i < 5; i++) particles.push(streak(ev.x - ev.ax * 10, ev.y - 30 + (Math.random() - 0.5) * 30, -ev.ax, -ev.ay * 0.5, 0.9));
+            break;
+          case 'perfectDodge':
+            // schivata all'ultimo istante: rallentatore, lampo freddo, scritta
+            slowFx = { t: 0, life: RG.CONFIG.hero.defense.dodge.perfectSlow + 0.25 };
+            texts.push({ x: ev.x, y: ev.y - 96, text: 'SCHIVATA PERFETTA!', color: '#bfe8ff', t: 0, life: 1.1, big: true });
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y, r: 120, t: 0, life: 0.45, cold: true });
+            for (let i = 0; i < 12; i++) particles.push(spark(ev.x, ev.y - 40, i % 2 ? '#bfe8ff' : '#ffffff'));
+            shake = Math.max(shake, 2);
+            break;
+          case 'parryStart':
+            anim.play('parry', { restart: true });
+            particles.push({ kind: 'glint', x: ev.x + state.hero.facing * 28, y: ev.y - 52, t: 0, life: 0.2 });
+            break;
+          case 'parry': {
+            // il colpo si infrange sul disco solare
+            anim.play('parryHit', { restart: true });
+            const h = state.hero, f = h.facing, bx = h.x + f * 28, by = h.y - 52;
+            particles.push({ kind: 'sunring', x: bx, y: by, t: 0, life: 0.32, rot: Math.random() });
+            particles.push({ kind: 'hitspark', x: bx + f * 6, y: by, ax: f, ay: 0, t: 0, life: 0.22, big: true, rot: 1 });
+            particles.push({ kind: 'ring', x: h.x, y: h.y, r: RG.CONFIG.hero.defense.parry.pushRadius * 1.6, t: 0, life: 0.4 });
+            for (let i = 0; i < 12; i++) particles.push(streak(bx, by, ev.ax || f, ev.ay || 0, 1.5));
+            for (let i = 0; i < 10; i++) particles.push(spark(bx, by, i % 2 ? COL.gold : '#ffffff'));
+            if (FX.flash !== false) impact = { x: bx, y: by + 26, t: 0, life: 0.16 };
+            texts.push({ x: h.x, y: h.y - 100, text: ev.what === 'shot' ? 'RESPINTO!' : 'PARATA!', color: COL.gold, t: 0, life: 1.0, big: true });
+            kick(-(ev.ax || f), 0, 5);
+            shake = Math.max(shake, 6);
+            break;
+          }
+          case 'stun':
+            for (let i = 0; i < 5; i++) particles.push(spark(ev.x, ev.y - 40, i % 2 ? COL.gold : '#ffffff'));
+            break;
+          case 'bossStagger':
+            texts.push({ x: ev.x, y: ev.y - 150, text: 'BARCOLLA!', color: '#ffd56b', t: 0, life: 1.1, big: true });
+            break;
           case 'attackStart':
+            lastFin = !!ev.fin;
+            if (ev.counter) texts.push({ x: state.hero.x, y: state.hero.y - 100, text: 'CONTRATTACCO!', color: '#ffb14e', t: 0, life: 0.9, big: true });
             anim.play('attack', { restart: true, speed: ev.speed });
             break;
-          case 'hit':
-            texts.push({ x: ev.x + (Math.random() - 0.5) * 14, y: ev.y, text: String(ev.amount), color: '#fff3c4', t: 0, life: 0.6 });
-            for (let i = 0; i < 5; i++) particles.push(spark(ev.x, ev.y + 4, COL.gold));
-            particles.push({ kind: 'star', x: ev.x, y: ev.y + 2, t: 0, life: 0.12 });
+          case 'hit': {
+            // scintilla d'impatto a pixel orientata come il colpo, schegge, numero
+            const ax = ev.ax == null ? state.hero.facing : ev.ax, ay = ev.ay || 0;
+            { const art = artOf(ev.enemy); if (art) ev.y -= art.def.chest; }      // scintilla sul petto del nemico disegnato
+            texts.push({ x: ev.x + (Math.random() - 0.5) * 14, y: ev.y - (ev.fin ? 6 : 0), text: String(ev.amount) + (ev.fin ? '!' : ''),
+              color: ev.fin ? COL.gold : '#fff3c4', t: 0, life: ev.fin ? 0.8 : 0.6, big: ev.fin });
+            particles.push({ kind: 'hitspark', x: ev.x, y: ev.y + 4, ax, ay, t: 0, life: ev.fin ? 0.2 : 0.13, big: ev.fin, rot: Math.random() < 0.5 ? 0 : 1 });
+            for (let i = 0; i < (ev.fin ? 7 : 3); i++) particles.push(streak(ev.x, ev.y + 4, ax, ay, ev.fin ? 1.3 : 0.9));
+            if (ev.fin) for (let i = 0; i < 4; i++) particles.push(spark(ev.x, ev.y, COL.gold));
+            combo.n++; combo.t = 0;
+            break;
+          }
+          case 'punchHit':
+            if (ev.fin) {
+              // colpo finale a segno: lampo d'impatto con linee di velocità
+              if (FX.flash !== false) impact = { x: ev.x + ev.ax * 30, y: ev.y - 26, t: 0, life: 0.14 };
+              kick(ev.ax, ev.ay, 6);
+              shake = Math.max(shake, 5);
+            }
+            break;
+          case 'enemyWindup': {
+            // gli occhi si accendono: lampo rosso sulla testa
+            const art = artOf(ev.enemy), top = art ? (art.def.chest * 2 + 22) : 40;
+            particles.push({ kind: 'glint', x: ev.x + 6, y: ev.y - top, t: 0, life: 0.25, red: true });
+            break;
+          }
+          case 'enemyStrike':
+            for (let i = 0; i < 3; i++) particles.push(dust(ev.x - ev.ax * 10, ev.y));
             break;
           case 'kill':
+            if (artOf(ev.enemy)) {
+              // cade (fotogrammi di morte), poi si sbriciola: vedi drawCorpse
+              const kl = Math.hypot(ev.kx || 0, ev.ky || 0) || 1, D = artOf(ev.enemy).def.anims.death;
+              particles.push({ kind: 'corpse', x: ev.x, y: ev.y, facing: ev.facing, enemy: ev.enemy, t: 0,
+                life: D.frames / D.fps + 0.05, dx: (ev.kx || 0) / kl, dy: (ev.ky || 0) / kl, fin: ev.fin });
+              for (let i = 0; i < 6; i++) particles.push(ash(ev.x, ev.y - 30));
+              shake = Math.max(shake, ev.fin ? 4 : 2.5);
+              break;
+            }
             for (let i = 0; i < (ev.enemy === 'bat' ? 6 : 16); i++) particles.push(ash(ev.x, ev.y - (ev.enemy === 'bat' ? 22 : 14)));
             if (ev.enemy !== 'bat') particles.push({ kind: 'corpse', x: ev.x, y: ev.y, facing: ev.facing, enemy: ev.enemy, t: 0, life: 0.55 });
             shake = Math.max(shake, 2.5);
@@ -135,6 +237,7 @@
           case 'heroHurt':
             anim.play('hurt', { restart: true });
             texts.push({ x: ev.x, y: ev.y, text: '-' + ev.amount, color: '#ff5a6e', t: 0, life: 0.8 });
+            if (ev.guarded) texts.push({ x: ev.x, y: ev.y - 22, text: 'guardia', color: '#ffd56b', t: 0, life: 0.7 });
             for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y + 10, COL.blood));
             shake = Math.max(shake, 8);
             break;
@@ -146,6 +249,24 @@
             break;
           case 'coin':
             for (let i = 0; i < 4; i++) particles.push(spark(ev.x, ev.y, i % 2 ? COL.gold : '#fff6c8'));
+            break;
+          case 'chestSpawn':
+            for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y - 16, i % 2 ? COL.gold : '#fff6c8'));
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y, r: 60, t: 0, life: 0.6 });
+            break;
+          case 'chestOpen':
+            if (ev.loot === 'stat') break;              // la cassa del potenziamento si apre nell'animazione
+            chestBurst(ev.x, ev.y, false);
+            texts.push({ x: ev.x, y: ev.y - 52, text: ev.loot === 'coins' ? `+${ev.amount} monete` : `+${ev.amount} esperienza`,
+              color: ev.loot === 'coins' ? COL.gold : '#9ff0ff', t: 0, life: 1.3, big: true });
+            break;
+          case 'chestBoost':
+            // la luce entra in Julius
+            particles.push({ kind: 'sunring', x: ev.x, y: ev.y - 46, t: 0, life: 0.4, rot: Math.random() });
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y, r: 170, t: 0, life: 0.7 });
+            for (let i = 0; i < 26; i++) particles.push(spark(ev.x, ev.y - 40, i % 3 ? COL.gold : '#ffffff'));
+            texts.push({ x: ev.x, y: ev.y - 96, text: 'ドン!', color: COL.gold, t: 0, life: 1.0, big: true });
+            shake = Math.max(shake, 5);
             break;
           case 'revive':
             banner = { text: 'RINASCITA!', sub: 'Il respiro ti rimette in piedi', t: 0, life: 2.4, color: COL.gold };
@@ -189,6 +310,10 @@
             break;
           case 'bossWindup':
             if (ev.attack === 'summon') for (let i = 0; i < 12; i++) particles.push(mist(ev.x, ev.y - 30));
+            if (ev.attack === 'burst' && ev.big) {
+              for (let i = 0; i < 40; i++) particles.push(drain(ev.x, ev.y, 0.2 + Math.random() * 0.9));
+            }
+            if (ev.attack === 'slash' && ev.big) for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y - 50, COL.blood));
             break;
           case 'bossDash':
             for (let i = 0; i < 10; i++) particles.push(mist(ev.x, ev.y - 20));
@@ -203,11 +328,30 @@
               particles.push({ kind: 'portal', x: ev.x, y: ev.y, t: 0, life: 1.6 });
               for (let i = 0; i < 16; i++) particles.push(mist(ev.x, ev.y - 10));
             } else if (ev.attack === 'slash') {
-              particles.push({ kind: 'slash', x: ev.x, y: ev.y, ax: ev.ax, ay: ev.ay, t: 0, life: 0.25 });
+              particles.push({ kind: 'slash', x: ev.x, y: ev.y, ax: ev.ax, ay: ev.ay, t: 0, life: ev.big ? 0.35 : 0.25, big: ev.big });
+              if (ev.big) for (let i = 0; i < 14; i++) particles.push(spark(ev.x + ev.ax * 40, ev.y + ev.ay * 30, COL.blood));
               for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y, COL.blood));
             }
+            else if (ev.attack === 'burst' && ev.big) {
+              // infuriato: lampo, tre onde una dopo l'altra, colonne di sangue e cratere che brucia
+              flashT = 0.35;
+              particles.push({ kind: 'crater', x: ev.x, y: ev.y, r: ev.r, t: 0, life: 1.6 });
+              for (let i = 0; i < 3; i++) particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r * (1.15 + i * 0.45), t: -i * 0.12, life: 0.55, red: true });
+              for (let i = 0; i < 12; i++) {
+                const a = i / 12 * Math.PI * 2;
+                particles.push({ kind: 'pillar', x: ev.x + Math.cos(a) * ev.r * 0.85, y: ev.y + Math.sin(a) * ev.r * 0.64, t: -Math.random() * 0.15, life: 0.6 });
+              }
+              for (let i = 0; i < 60; i++) particles.push(spark(ev.x + (Math.random() - 0.5) * 40, ev.y - 30, COL.blood));
+              for (let i = 0; i < 24; i++) particles.push(dust(ev.x + (Math.random() - 0.5) * ev.r * 1.8, ev.y + (Math.random() - 0.5) * ev.r * 1.2));
+              for (let i = 0; i < 16; i++) particles.push(bat(ev.x, ev.y - 40));
+            }
+            else if (ev.attack === 'burst') {
+              particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r * 1.1, t: 0, life: 0.45, red: true });
+              for (let i = 0; i < 26; i++) particles.push(spark(ev.x, ev.y - 30, COL.blood));
+              for (let i = 0; i < 14; i++) particles.push(dust(ev.x + (Math.random() - 0.5) * ev.r * 1.6, ev.y + (Math.random() - 0.5) * ev.r));
+            }
             else for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y, COL.blood));
-            shake = Math.max(shake, ev.attack === 'nova' ? 6 : 2);
+            shake = Math.max(shake, ev.attack === 'burst' ? (ev.big ? 20 : 11) : ev.attack === 'nova' ? 6 : ev.attack === 'slash' && ev.big ? 7 : 2);
             break;
           case 'bossRage':
             banner = { text: 'IL BARONE SI INFURIA!', sub: 'Gli attacchi si fanno più rapidi', t: 0, life: 2.4, color: '#ff4d66' };
@@ -240,9 +384,39 @@
       }
       state.events.length = 0;
     }
+    // La cassa si spalanca: schegge di legno, scintille d'oro, scoppio di luce.
+    function chestBurst(x, y, big) {
+      particles.push({ kind: 'burst', x, y: y - 20, f: 0, t: 0, life: big ? 0.5 : 0.35, rot: Math.random() });
+      for (let i = 0; i < (big ? 30 : 14); i++) particles.push(spark(x, y - 18, i % 3 === 0 ? '#8f5d31' : i % 3 === 1 ? COL.gold : '#fff6c8'));
+      for (let i = 0; i < 4; i++) particles.push(dust(x + (Math.random() - 0.5) * 36, y));
+      shake = Math.max(shake, big ? 7 : 3);
+    }
     function spark(x, y, color) {
       const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 160;
       return { kind: 'spark', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, color, t: 0, life: 0.3 + Math.random() * 0.2 };
+    }
+    // scheggia luminosa veloce: si disegna come una riga nella direzione del moto
+    function streak(x, y, ax, ay, power) {
+      const base = Math.atan2(ay, ax), a = base + (Math.random() - 0.5) * 1.6, v = (160 + Math.random() * 220) * power;
+      return { kind: 'streak', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, t: 0, life: 0.18 + Math.random() * 0.14 };
+    }
+    // spinta della telecamera nella direzione del colpo (si somma alla scossa)
+    function kick(ax, ay, amount) {
+      kickX += ax * amount; kickY += ay * amount * 0.6;
+    }
+    // Disegna un insieme di pixel del mondo: fn(x, y) dà il colore o null.
+    // Usa la griglia dei pixel di gioco, così gli effetti restano pixel art.
+    function plot(x0, y0, x1, y1, fn) {
+      const k = RG.SPRITE_SCALE;
+      const gx0 = Math.floor(x0 / k), gx1 = Math.ceil(x1 / k), gy0 = Math.floor(y0 / k), gy1 = Math.ceil(y1 / k);
+      let last = null;
+      for (let gy = gy0; gy <= gy1; gy++)
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const c = fn((gx + 0.5) * k, (gy + 0.5) * k);
+          if (!c) continue;
+          if (c !== last) { ctx.fillStyle = c; last = c; }
+          ctx.fillRect(gx * k, gy * k, k, k);
+        }
     }
     function ash(x, y) {
       const a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 70;
@@ -255,6 +429,11 @@
     function bat(x, y) {
       const a = Math.random() * Math.PI * 2, v = 60 + Math.random() * 140;
       return { kind: 'bat', x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 30, t: 0, life: 0.6 + Math.random() * 0.5 };
+    }
+    // sangue risucchiato verso il boss mentre carica l'esplosione furiosa
+    function drain(x, y, delay) {
+      const a = Math.random() * Math.PI * 2, r = 150 + Math.random() * 90;
+      return { kind: 'drain', x, y: y - 40, a, r, t: -delay, life: 0.55 };
     }
     function dust(x, y) {
       return { kind: 'dust', x, y: y - 1, vx: (Math.random() - 0.5) * 30, vy: -8 - Math.random() * 12, t: 0, life: 0.35 + Math.random() * 0.2 };
@@ -285,8 +464,10 @@
       if (viewW > state.zone.w) camX = state.zone.w / 2;
       if (viewH > state.zone.h) camY = state.zone.h / 2;
       shake *= Math.exp(-dt * 12);
+      kickX *= Math.exp(-dt * 22); kickY *= Math.exp(-dt * 22);
+      combo.t += dt; if (combo.t > 1.2) combo.n = 0;
       // scossa e telecamera a pixel interi, così gli sprite restano nitidi
-      const sx = Math.round((Math.random() - 0.5) * shake * W2B), sy = Math.round((Math.random() - 0.5) * shake * W2B);
+      const sx = Math.round(((Math.random() - 0.5) * shake + kickX) * W2B), sy = Math.round(((Math.random() - 0.5) * shake + kickY) * W2B);
       const ox = Math.round(low.width / 2 - camX * W2B) + sx, oy = Math.round(low.height / 2 - camY * W2B) + sy;
       // da coordinate del mondo a px CSS dello schermo
       const toCss = (x, y) => [(x * W2B + ox) * px / dpr, (y * W2B + oy) * px / dpr];
@@ -334,6 +515,7 @@
         if (inView(cx, footY) || (o.shape === 'rect' && o.x < vx1 && o.x + o.w > vx0 && o.y < vy1 && o.y + o.h > vy0))
           list.push({ y: footY, o });
       }
+      for (const c of state.chests) if (inView(c.x, c.y)) list.push({ y: c.y, chest: c });
       for (const e of state.enemies) if (inView(e.x, e.y)) list.push({ y: e.y, e });
       for (const p of particles) if (p.kind === 'corpse') list.push({ y: p.y, corpse: p });
       if (state.boss) list.push({ y: state.boss.y, boss: state.boss });
@@ -344,6 +526,7 @@
         if (it.o) drawObstacle(it.o, it.part);
         else if (it.e) drawEnemy(it.e);
         else if (it.corpse) drawCorpse(it.corpse);
+        else if (it.chest) drawChest(it.chest, state);
         else if (it.boss) drawBoss(it.boss);
         else drawHero(h, state);
       }
@@ -366,7 +549,16 @@
         gr.addColorStop(0, 'rgba(255,214,120,0.45)'); gr.addColorStop(1, 'rgba(255,214,120,0)');
         ctx.fillStyle = gr; ctx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
       }
+      // le casse chiuse brillano un poco, così si vedono anche al buio
+      for (const c of state.chests) {
+        if (c.state !== 'idle' || !inView(c.x, c.y)) continue;
+        const lx = c.x * W2B + ox, ly = (c.y - 16) * W2B + oy, lr = (40 + 6 * Math.sin(clock * 3 + c.x)) * W2B;
+        const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+        gr.addColorStop(0, 'rgba(255,200,90,0.32)'); gr.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.fillStyle = gr; ctx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
+      }
       ctx.globalCompositeOperation = 'source-over';
+      if (state.reward) drawRewardWorld(state, ox, oy);
 
       // il mondo piccolo, ingrandito a pixel netti
       ctx = screen;
@@ -375,11 +567,22 @@
       ctx.drawImage(low, 0, 0, low.width * px, low.height * px);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!state.zone.indoor) drawFog();
+      if (impact) drawImpact(impact, toCss, dt);
+      if (slowFx) drawSlow(dt);
+      // esplosione furiosa: il mondo si scurisce di rosso mentre carica, poi un lampo
+      const bb = state.boss;
+      if (bb && bb.state === 'windup' && bb.attack === 'burst' && bb.phase === 2) {
+        const k = 1 - bb.t / bb.tMax;
+        veil(0, `rgba(40,0,10,${0.5 * k})`);
+      }
+      if (flashT > 0) { flashT -= dt; veil(0, `rgba(255,${Math.round(180 * flashT / 0.35)},${Math.round(170 * flashT / 0.35)},${Math.min(0.55, flashT * 2)})`); }
 
       // numeri dei danni (sopra il buio, a piena risoluzione)
       const [tx, ty] = toCss(0, 0);
       ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * tx, dpr * ty);
       drawTexts(dt);
+      if (state.reward) drawRewardScreen(state, toCss);
+      else rwFx = null;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       buttons = [];
@@ -388,6 +591,7 @@
       if (ui.screen === 'title') { drawTitle(ui, focus); return; }
       if (ui.screen === 'shop') { drawShop(ui, focus, dt); return; }
       drawHud(state);
+      drawCombo();
       drawBossBar(state);
       drawPointers(state, toCss);
       if (view.usingTouch || ('ontouchstart' in window)) drawTouch(view, state);
@@ -409,13 +613,14 @@
     // Disegna uno sprite con i piedi in (x, y), allineato alla griglia dei pixel.
     // Disegna un fotogramma con il suo punto dei piedi in (x, y), allineato ai pixel.
     // ax, ay: punto dei piedi dentro l'immagine (di solito sprites.root).
-    function drawSprite(img, x, y, facing, lift, ax, ay) {
+    function drawSprite(img, x, y, facing, lift, ax, ay, scx, scy) {
       const k = RG.SPRITE_SCALE;
       if (ax == null) { ax = Math.floor(img.width / 2); ay = img.height - 1; }
       const bx = Math.round(x / k) * k, by = Math.round((y - (lift || 0)) / k) * k;
       ctx.save();
       ctx.translate(bx, by);
       if (facing < 0) ctx.scale(-1, 1);
+      if (scx) ctx.scale(scx, scy);
       ctx.drawImage(img, -ax * k, -ay * k, img.width * k, img.height * k);
       ctx.restore();
     }
@@ -426,6 +631,7 @@
       ctx.translate(Math.round(h.x / 2) * 2, Math.round(h.y / 2) * 2);
       drawShadow(J ? 20 : 15, J ? 6 : 5);
       ctx.restore();
+      drawDefenseReady(h);
       if (J) { drawJulius(h, state, J); return; }
       let fr;
       if (!h.alive) fr = S.defeated;
@@ -450,6 +656,24 @@
           particles.push({ kind: 'crackle', x: h.x + h.facing * (side > 0 ? 14 : -10) + (Math.random() - 0.5) * 8,
             y: h.y - 34 + (Math.random() - 0.5) * 10, t: 0, life: 0.18, seed: Math.random() * 100 });
         }
+      }
+    }
+
+    // Ricarica della difesa: puntini attorno all'ombra che si accendono man mano;
+    // quando è pronta un lampo breve. Niente puntini se è pronta da un po'.
+    let defWasReady = true, defReadyT = 9;
+    function drawDefenseReady(h) {
+      if (!h.alive) return;
+      const cd = RG.CONFIG.hero.defense.cooldown, left = h.defCd || 0;
+      if (left > 0) defWasReady = false;
+      else if (!defWasReady) { defWasReady = true; defReadyT = 0; }
+      defReadyT += 1 / 60;
+      if (left <= 0 && defReadyT > 0.3) return;
+      const n = 12, on = left > 0 ? Math.floor((1 - left / cd) * n) : n;
+      for (let i = 0; i < n; i++) {
+        const a = -Math.PI / 2 + i / n * Math.PI * 2, x = snap(h.x + Math.cos(a) * 24), y = snap(h.y + Math.sin(a) * 8);
+        ctx.fillStyle = left <= 0 ? '#ffffff' : i < on ? '#f2c14e' : 'rgba(40,30,60,0.7)';
+        ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
       }
     }
 
@@ -481,7 +705,65 @@
       }
     }
 
+    // Nemico a fotogrammi: il fotogramma dipende da cosa sta facendo.
+    function enemyFrame(e, art) {
+      const F = art.set.frames, A = art.def.anims, D = C_ENEMY(e.type);
+      const span = (name, r, k) => F[name][Math.min(r[1], r[0] + Math.floor(Math.max(0, k) * (r[1] - r[0] + 1)))];
+      const loop = (name, t) => F[name][Math.floor(t * A[name].fps) % A[name].frames];
+      if (e.rise > 0 && A.rise) return span('rise', [0, A.rise.frames - 1], 1 - e.rise / D.rise);
+      if (e.stun > 0) return F.hurt[Math.min(A.hurt.frames - 1, 1)];      // stordito dalla parata
+      const CL = D.melee;
+      if (CL && e.act === 'windup') return span('attack', A.attack.windup, 1 - e.actT / CL.windup);
+      if (CL && e.act === 'strike') return span('attack', A.attack.strike, 1 - e.actT / CL.strike);
+      if (CL && e.act === 'recover') return span('attack', A.attack.recover, 1 - e.actT / CL.recover);
+      if (A.throw && e.windup > 0) return span('throw', A.throw.windup, 1 - e.windup / D.ranged.windup);
+      if (A.throw && e.thrown > 0) return span('throw', [A.throw.strike[0], A.throw.recover[1]], 1 - e.thrown / 0.3);
+      if (e.hurtT > 0) return F.hurt[Math.min(A.hurt.frames - 1, Math.floor((0.2 - e.hurtT) / 0.2 * A.hurt.frames))];
+      if (A.idle && (e.banish > 0 || !heroRef || !heroRef.alive)) return loop('idle', clock + e.id * 0.37);
+      return loop(art.def.move, e.walkTime);
+    }
+    function drawFramed(e, art) {
+      const fr = enemyFrame(e, art), DEF = art.def;
+      if (e.banish > 0) ctx.globalAlpha = Math.max(0, Math.min(1, e.banish * 2));
+      ctx.save();
+      ctx.translate(Math.round(e.x / 2) * 2, Math.round(e.y / 2) * 2);
+      if (e.type === 'bat') ctx.globalAlpha *= 0.6;
+      drawShadow(DEF.shadow[0], DEF.shadow[1]);
+      ctx.restore();
+      if (e.banish > 0) ctx.globalAlpha = Math.max(0, Math.min(1, e.banish * 2)); else ctx.globalAlpha = 1;
+      let img = e.flash > 0 ? fr.flash : fr.img;
+      // preavviso: lampeggia appena prima del colpo
+      const redFlash = ((e.act === 'windup' && e.actT < 0.16) || (e.windup > 0 && e.windup < 0.16)) && Math.floor(clock * 30) % 2 === 0;
+      // colpito: si schiaccia un attimo e trema durante la pausa d'impatto
+      const sq = e.flash > 0.05;
+      const jit = e.flash > 0 && gameRef && gameRef.hitstop > 0 ? (Math.floor(clock * 60) % 2 ? 1.5 : -1.5) : 0;
+      const bob = e.type === 'bat' ? Math.round(Math.sin(e.walkTime * 7) * 2) * 1.5 : 0;
+      const sway = e.stun > 0 ? Math.round(Math.sin(clock * 9 + e.id) * 2) * RG.SPRITE_SCALE : 0;   // stordito: ondeggia
+      drawSprite(img, e.x + jit + sway, e.y, e.facing, bob, DEF.pivot.x, DEF.pivot.y, sq ? 1.1 : 1, sq ? 0.92 : 1);
+      if (e.stun > 0) drawStun(e.x + sway, e.y - DEF.chest * 2 - 26 + bob * -1, e.id);
+      if (redFlash) {
+        // preavviso: velo rosso sopra il nemico appena prima del colpo
+        const a = ctx.globalAlpha; ctx.globalAlpha = a * 0.55;
+        drawSprite(fr.red, e.x + jit, e.y, e.facing, bob, DEF.pivot.x, DEF.pivot.y);
+        ctx.globalAlpha = a;
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Stordito: tre stelline dorate che girano sopra la testa.
+    function drawStun(x, y, seed) {
+      for (let i = 0; i < 3; i++) {
+        const a = clock * 6 + seed + i * 2.094, sx = snap(x + Math.cos(a) * 12), sy = snap(y + Math.sin(a) * 4);
+        const back = Math.sin(a) < 0;
+        ctx.fillStyle = back ? '#b88a2e' : '#ffe08a';
+        ctx.fillRect(sx - 0.75, sy - 2.25, 1.5, 4.5); ctx.fillRect(sx - 2.25, sy - 0.75, 4.5, 1.5);
+        if (!back) { ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 0.75, sy - 0.75, 1.5, 1.5); }
+      }
+    }
+
     function drawEnemy(e) {
+      const art = artOf(e.type);
+      if (art) { drawFramed(e, art); return; }
       const S = sprites[e.type] || sprites.vampire;
       const speed = e.type === 'bat' ? 14 : e.type === 'zombie' ? 8 : e.type === 'hound' ? 16 : 12;   // fotogrammi al secondo
       let fr = S.walk[Math.floor(e.walkTime * speed) % S.walk.length];
@@ -524,27 +806,41 @@
 
     // Fotogrammi disegnati (js/animations.js, baron): negli attacchi il preavviso
     // scorre fino a impactFrame, che cade proprio quando la simulazione colpisce.
-    const ATTACK_ANIM = { dash: 'charge', nova: 'charge', fan: 'throw', summon: 'summon', slash: 'punch' };
+    const ATTACK_ANIM = { dash: 'dash', nova: 'blast', fan: 'throw', summon: 'summon', slash: 'punch', burst: 'burst' };
     function bossFramePng(b) {
       const F = baronSet.frames, A = BDEF.anims;
       const pick = (name, i) => { const l = F[name]; return l[Math.max(0, Math.min(l.length - 1, i))]; };
       const loop = (name) => pick(name, Math.floor(clock * A[name].fps) % A[name].frames);
       switch (b.state) {
         case 'intro': { const k = 1 - b.t / b.def.intro; return pick('summon', Math.floor(k * A.summon.frames)); }
-        case 'rage': return pick('charge', 2 + Math.floor(clock * 10) % 4);
+        case 'rage': return pick('burst', Math.floor(clock * 8) % 2);
         case 'windup': {
           const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / b.tMax;
           return pick(name, Math.min(a.impactFrame - 1, Math.floor(k * a.impactFrame)));
         }
-        case 'dash': return pick('charge', A.charge.impactFrame + Math.floor(clock * 12) % (A.charge.frames - A.charge.impactFrame));
+        case 'dash': return pick('dash', A.dash.impactFrame + Math.floor(clock * 12) % (A.dash.frames - A.dash.impactFrame));
         case 'recover': {
-          const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / (b.tMax || 0.6);
-          if (b.attack === 'dash' || b.attack === 'nova') return pick('charge', 1);
+          const k = 1 - b.t / (b.tMax || 0.6);
+          // lo scatto finisce con il montante e l'atterraggio
+          if (b.attack === 'dash') return pick('blast', 3 + Math.floor(k * 2));
+          const name = ATTACK_ANIM[b.attack], a = A[name];
           return pick(name, a.impactFrame + Math.floor(k * (a.frames - a.impactFrame)));
         }
         case 'dying': return pick('idle', 0);
-        default: return b.moving ? loop('run') : loop('idle');
+        case 'stagger': return pick('idle', 0);          // parato da Julius: barcolla (vedi drawBoss)
+        default: return b.moving ? pick('run', Math.floor(b.walkTime * A.run.fps) % A.run.frames) : loop('idle');
       }
+    }
+
+    // i PNG del boss hanno la loro scala (BDEF.scale), lo sprite provvisorio quella comune
+    function drawBossSprite(img, x, y, facing, ax, ay) {
+      if (!baronSet.ready) return drawSprite(img, x, y, facing, 0, ax, ay);
+      const k = BDEF.scale || RG.SPRITE_SCALE;
+      ctx.save();
+      ctx.translate(Math.round(x / k) * k, Math.round(y / k) * k);
+      if (facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -ax * k, -ay * k, img.width * k, img.height * k);
+      ctx.restore();
     }
 
     function drawBoss(b) {
@@ -566,7 +862,7 @@
         ctx.save();
         ctx.beginPath(); ctx.rect(b.x - 90, b.y - 160, 180, 161); ctx.clip();
         ctx.globalAlpha = 1 - k * 0.6;
-        drawSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, 0, R.x, R.y);
+        drawBossSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, R.x, R.y);
         ctx.restore();
         if (Math.random() < 0.7) particles.push(ash(b.x + (Math.random() - 0.5) * 40, b.y - 70 + sink + Math.random() * 60));
         ctx.globalAlpha = 1;
@@ -575,13 +871,15 @@
       if (b.state === 'dash') {
         // scia di ombre dietro lo scatto
         ctx.globalAlpha = 0.25;
-        drawSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, 0, R.x, R.y);
+        drawBossSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, R.x, R.y);
         ctx.globalAlpha = 0.12;
-        drawSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, 0, R.x, R.y);
+        drawBossSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, R.x, R.y);
         ctx.globalAlpha = 1;
       }
-      drawSprite(img, b.x, b.y, b.facing, 0, R.x, R.y);
+      const sway = b.state === 'stagger' ? Math.round(Math.sin(clock * 10) * 3) * RG.SPRITE_SCALE : 0;
+      drawBossSprite(img, b.x + sway, b.y, b.facing, R.x, R.y);
       ctx.globalAlpha = 1;
+      if (b.state === 'stagger') drawStun(b.x + sway, b.y - 150, 3);
       if (b.phase === 2 && b.state !== 'dying' && Math.random() < 0.3) particles.push(ash(b.x + (Math.random() - 0.5) * 30, b.y - 30 - Math.random() * 60));
     }
 
@@ -616,12 +914,45 @@
           }
           ctx.setLineDash([]);
         } else if (b.attack === 'slash') {
-          const S = b.def.slash, a0 = Math.atan2(b.aimY, b.aimX);
+          const S = b.bigSlash ? b.def.slash.big : b.def.slash, a0 = Math.atan2(b.aimY, b.aimX);
           ctx.fillStyle = `rgba(200,20,50,${0.14 + 0.22 * k})`;
           ctx.beginPath(); ctx.moveTo(b.x, b.y);
           ctx.arc(b.x, b.y, S.range * (0.6 + 0.4 * k), a0 - S.halfArc, a0 + S.halfArc); ctx.closePath(); ctx.fill();
           ctx.strokeStyle = `rgba(255,70,100,${0.5 + 0.4 * pulse * k})`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(b.x, b.y, S.range, a0 - S.halfArc, a0 + S.halfArc); ctx.stroke();
+        } else if (b.attack === 'burst') {
+          // il cerchio dell'esplosione si riempie dal centro verso il bordo
+          const R = b.def.burst.radius;
+          ctx.fillStyle = `rgba(200,20,50,${0.08 + 0.1 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R, R * 0.75, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = `rgba(230,30,60,${0.18 + 0.2 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R * k, R * k * 0.75, 0, 0, 7); ctx.fill();
+          ctx.strokeStyle = `rgba(255,70,100,${0.55 + 0.4 * pulse})`; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R, R * 0.75, 0, 0, 7); ctx.stroke();
+          if (b.phase === 2) {
+            // cerchio di rune che gira e crepe rosse verso il bordo
+            ctx.save(); ctx.translate(b.x, b.y); ctx.scale(1, 0.75);
+            ctx.strokeStyle = `rgba(255,90,110,${0.5 + 0.4 * pulse})`; ctx.lineWidth = 2;
+            ctx.setLineDash([10, 7]); ctx.lineDashOffset = -clock * 60;
+            ctx.beginPath(); ctx.arc(0, 0, R * 0.82, 0, 7); ctx.stroke();
+            ctx.lineDashOffset = clock * 40;
+            ctx.beginPath(); ctx.arc(0, 0, R * 0.55, 0, 7); ctx.stroke();
+            ctx.setLineDash([]);
+            for (let i = 0; i < 8; i++) {
+              const a = i / 8 * Math.PI * 2 + clock * 0.6;
+              ctx.save(); ctx.rotate(a); ctx.fillStyle = `rgba(255,120,140,${0.6 + 0.4 * pulse})`;
+              ctx.fillRect(R * 0.82 - 4, -4, 8, 8); ctx.restore();
+            }
+            ctx.strokeStyle = `rgba(255,40,60,${0.35 + 0.5 * k})`; ctx.lineWidth = 1.5;
+            for (let i = 0; i < 10; i++) {
+              const a = i / 10 * Math.PI * 2 + Math.floor(clock * 12) * 0.37 * (i % 3);
+              ctx.beginPath(); ctx.moveTo(0, 0);
+              let x = 0, y = 0;
+              for (let j = 1; j <= 4; j++) { const rr = R * k * j / 4; x = Math.cos(a + Math.sin(i * 7 + j) * 0.25) * rr; y = Math.sin(a + Math.sin(i * 7 + j) * 0.25) * rr; ctx.lineTo(x, y); }
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
         } else if (b.attack === 'summon') {
           // dove si aprirà il portale
           const px = b.x + b.aimX * 90, py = b.y + b.aimY * 70;
@@ -629,6 +960,18 @@
           ctx.beginPath(); ctx.ellipse(px, py, 60 * k + 10, 40 * k + 6, 0, 0, 7); ctx.fill();
           ctx.strokeStyle = `rgba(200,60,140,${0.4 + 0.4 * pulse})`; ctx.lineWidth = 2; ctx.stroke();
         }
+        ctx.restore();
+      }
+      for (const p of particles) {
+        if (p.kind !== 'crater' || p.t < 0) continue;
+        // terreno bruciato dall'esplosione furiosa
+        const k = p.t / p.life;
+        ctx.save();
+        ctx.fillStyle = `rgba(30,0,6,${0.55 * (1 - k)})`;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 0.9, p.r * 0.68, 0, 0, 7); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(255,50,70,${0.7 * (1 - k)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 0.9, p.r * 0.68, 0, 0, 7); ctx.stroke();
         ctx.restore();
       }
       const x = state.exit;
@@ -651,6 +994,13 @@
     function drawShots(state) {
       for (const p of state.shots) {
         const x = snap(p.x), y = snap(p.y);
+        if (p.reflected) {
+          // respinto dalla parata: alone dorato
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(255,200,90,0.45)'; ctx.fillRect(x - 7.5, y - 7.5, 15, 15);
+          ctx.fillStyle = 'rgba(255,240,200,0.5)'; ctx.fillRect(x - 3, y - 3, 6, 6);
+          ctx.globalCompositeOperation = 'source-over';
+        }
         if (p.kind === 'bossKnife' && knifeImg.complete && knifeImg.naturalWidth) {
           const a = Math.atan2(p.vy, p.vx), k2 = RG.SPRITE_SCALE;
           ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x - 5, y + 24, 10, 2);
@@ -685,13 +1035,187 @@
       const k = Math.floor(clock * 3 + g.x * 0.05);
       const fr = set[k % 4 === 0 ? 1 : 0];
       const bob = g.pull ? 0 : (k % 2) * 1.5;
-      drawSprite(fr.img, g.x, g.y, 1, 3 + bob);
+      drawSprite(fr.img, g.x, g.y, 1, 3 + bob + hop(g));
     }
 
     function drawCoin(c) {
       const fr = sprites.coin[Math.floor(clock * 8 + c.x * 0.1) % 4];
       const bob = c.pull ? 0 : (Math.floor(clock * 3 + c.y * 0.05) % 2) * 2;
-      drawSprite(fr.img, c.x, c.y, 1, 2 + bob);
+      drawSprite(fr.img, c.x, c.y, 1, 2 + bob + hop(c));
+    }
+
+    // salto ad arco di monete e gemme appena uscite da una cassa
+    function hop(g) {
+      return g.fly > 0 ? Math.sin(Math.PI * (1 - g.fly / g.flyT)) * 24 : 0;
+    }
+
+    // ---------- casse ----------
+    function drawChest(c, state) {
+      const A = chestArt, R = state.reward;
+      let img = A.closed, jx = 0, lift = 0;
+      if (c.state === 'idle') {
+        const ph = (clock + c.x * 0.013) % 2.6;
+        if (ph < 0.22) { img = A.shine; lift = ph < 0.11 ? 1.5 : 0; }   // ogni tanto salta e brilla: "aprimi"
+      } else if (R && R.x === c.x && R.y === c.y) {
+        // cassa del potenziamento: trema e perde luce, poi si spalanca
+        if (R.t < RW.burst) {
+          img = Math.floor(R.t * 22) % 2 ? A.ajar : A.closed;
+          jx = (Math.floor(R.t * 30) % 2 ? 1 : -1) * RG.SPRITE_SCALE * (1 + R.t * 2);
+        } else img = A.open;
+      } else {
+        img = c.t < 0.8 ? A.open : A.empty;
+        ctx.globalAlpha = Math.max(0, Math.min(1, (RG.CONFIG.chests.fade - c.t) / 0.5));
+      }
+      ctx.save();
+      ctx.translate(Math.round(c.x / 2) * 2, Math.round(c.y / 2) * 2);
+      drawShadow(18, 5);
+      ctx.restore();
+      drawSprite(img, c.x + jx, c.y, 1, lift, A.pivot.x, A.pivot.y);
+      ctx.globalAlpha = 1;
+    }
+
+    const ease = (k) => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.pow(1 - k, 3);
+    // posizione (mondo) dell'icona del potenziamento: esce dalla cassa, resta sospesa, vola in Julius
+    function rewardIconPos(state) {
+      const R = state.reward, h = state.hero, T = R.t, A = RG.CONFIG.chests.reward.absorbAt;
+      const top = R.y - 64;
+      if (T < RW.burst) return null;
+      if (T < RW.fly) {
+        const k = ease((T - RW.burst) / (RW.rise - RW.burst));
+        return [R.x, R.y - 20 + (top - R.y + 20) * k + (T > RW.rise ? Math.sin((T - RW.rise) * 7) * 3 : 0), 0.35 + 0.65 * k];
+      }
+      if (T >= A) return null;
+      const k = Math.pow((T - RW.fly) / (A - RW.fly), 2);
+      return [R.x + (h.x - R.x) * k, top + (h.y - 50 - top) * k, 1 - 0.5 * k];
+    }
+
+    // Animazione del potenziamento nel mondo: velo scuro con un cerchio di
+    // luce sulla cassa, poi colonna di luce e raggi di sole che girano.
+    function drawRewardWorld(state, ox, oy) {
+      const R = state.reward, T = R.t, life = RG.CONFIG.chests.reward.life;
+      if (!rwFx || rwFx.ref !== R) rwFx = { ref: R, burst: false, gogo: 0 };
+      const cx = R.x * W2B + ox, cy = (R.y - 18) * W2B + oy;
+      const vk = Math.min(1, T / 0.5) * Math.min(1, (life - T) / 0.5);
+      const v = ctx.createRadialGradient(cx, cy, 30 * W2B, cx, cy, Math.max(low.width, low.height) * 0.7);
+      v.addColorStop(0, 'rgba(8,4,14,0)'); v.addColorStop(1, `rgba(8,4,14,${0.6 * vk})`);
+      ctx.fillStyle = v; ctx.fillRect(0, 0, low.width, low.height);
+      ctx.save();
+      ctx.setTransform(W2B, 0, 0, W2B, ox, oy);
+      ctx.globalCompositeOperation = 'lighter';
+      const x = R.x, y = R.y - 18;
+      if (T < RW.burst) {
+        // luce che filtra dalla fessura, sempre più forte
+        const k = T / RW.burst;
+        for (let i = 0; i < 7; i++) {
+          const a = -Math.PI / 2 + (i - 3) * 0.32 + Math.sin(clock * 9 + i) * 0.05, l = 18 + k * 50 + (i % 2) * 10;
+          ctx.strokeStyle = `rgba(255,214,110,${0.25 + 0.4 * k})`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + Math.cos(a) * l, y + 4 + Math.sin(a) * l); ctx.stroke();
+        }
+      } else {
+        const A = RG.CONFIG.chests.reward.absorbAt;
+        const open = ease((T - RW.burst) / 0.35), out = T > A ? Math.max(0, 1 - (T - A) / 0.4) : 1;
+        const rare = R.rare;
+        // raggi di sole che girano attorno alla cassa
+        ctx.globalAlpha = 0.5 * open * out;
+        for (let i = 0; i < 12; i++) {
+          const a = clock * 0.8 + i * Math.PI / 6, L = (110 + (i % 2) * 40) * open;
+          ctx.fillStyle = i % 2 ? (rare ? '#ff7a5a' : '#f2a83a') : '#ffd56b';
+          ctx.beginPath(); ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(a - 0.09) * L, y + Math.sin(a - 0.09) * L * 0.8);
+          ctx.lineTo(x + Math.cos(a + 0.09) * L, y + Math.sin(a + 0.09) * L * 0.8);
+          ctx.closePath(); ctx.fill();
+        }
+        // colonna di luce: a pixel, più chiara al centro; si attenua quando esce il sole
+        ctx.globalAlpha = out * (T < RW.rise ? 1 : Math.max(0.3, 1 - (T - RW.rise) / 0.4));
+        const w = 22 * open * (1 + 0.08 * Math.sin(clock * 20)), H = 260 * open;
+        plot(x - w, y - H, x + w, y + 6, (px2, py2) => {
+          const d = Math.abs(px2 - x) / (w || 1), up = (y - py2) / (H || 1);
+          if (d > 1 || up > 1) return null;
+          const fade = 1 - Math.max(0, up);
+          if (d < 0.25) return fade > 0.3 ? '#fffbe8' : '#ffe08a';
+          if (d < 0.6) return fade > 0.5 ? '#ffe08a' : (Math.floor(py2 / 3) % 3 ? '#b07d22' : null);
+          return (Math.floor(py2 / 1.5) + Math.floor(px2 / 1.5)) % 3 === 0 && fade > 0.2 ? (rare ? '#c84a3a' : '#8a6a1e') : null;
+        });
+        ctx.globalAlpha = 1;
+        // scintille che salgono nella colonna
+        if (T < A && Math.random() < 0.6) particles.push({ kind: 'spark', x: x + (Math.random() - 0.5) * w, y: y - Math.random() * 40,
+          vx: (Math.random() - 0.5) * 30, vy: -120 - Math.random() * 120, color: Math.random() < 0.5 ? '#fff6c8' : COL.gold, t: 0, life: 0.6 });
+      }
+      // il potenziamento: un sole d'oro a pixel che esce dalla cassa
+      const pos = rewardIconPos(state);
+      if (pos) {
+        const [qx, qy, sc] = pos, r0 = 14 * sc, rot = clock * 1.5;
+        ctx.globalCompositeOperation = 'source-over';
+        plot(qx - r0 - 14, qy - r0 - 14, qx + r0 + 14, qy + r0 + 14, (x2, y2) => {
+          const dx = x2 - qx, dy = y2 - qy, r = Math.hypot(dx, dy);
+          if (r <= r0) {
+            if (r > r0 - 1.6) return R.rare ? '#c8402a' : '#9a6418';
+            const l = (-dx - dy) / r0;                       // luce dall'alto a sinistra
+            return l > 0.7 ? '#ffffff' : l > 0.1 ? '#fff0b0' : l > -0.6 ? '#ffd56b' : '#e8a030';
+          }
+          const a = Math.atan2(dy, dx) / (Math.PI * 2) * 8 + rot;
+          const fr = Math.abs(a - Math.round(a)), out = r - r0 - 2;
+          if (r < r0 + 1.6) return '#120a16';                // contorno scuro, come gli sprite
+          if (out > 0 && out < 9 * sc + 3 && fr < 0.16 * (1 - out / (9 * sc + 4))) return out < 3 ? '#fff0b0' : (R.rare ? '#ff7a5a' : '#f2a83a');
+          return null;
+        });
+      }
+      ctx.restore();
+      // momenti chiave: lo scoppio della cassa e le scritte minacciose
+      if (!rwFx.burst && T >= RW.burst) {
+        rwFx.burst = true;
+        chestBurst(R.x, R.y, true);
+        particles.push({ kind: 'sunring', x: R.x, y: R.y - 24, t: 0, life: 0.45, rot: Math.random() });
+        impact = { x: R.x, y: R.y - 24, t: 0, life: 0.35 };
+      }
+      if (T < RW.burst && clock - rwFx.gogo > 0.16) {
+        rwFx.gogo = clock;
+        texts.push({ x: R.x + (Math.random() - 0.5) * 90, y: R.y - 40 - Math.random() * 30, text: 'ゴ', color: '#b07cff', t: 0, life: 0.7, big: true });
+      }
+    }
+
+    // Animazione del potenziamento sullo schermo: l'icona che esce e vola,
+    // e la scritta grande con la statistica.
+    function drawRewardScreen(state, toCss) {
+      const R = state.reward, T = R.t, life = RG.CONFIG.chests.reward.life;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pos = rewardIconPos(state);
+      if (pos) {
+        const [sx, sy] = toCss(pos[0], pos[1]), sz = Math.round(64 * pos[2]);
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, sz * 1.2);
+        g.addColorStop(0, R.rare ? 'rgba(255,140,100,0.4)' : 'rgba(255,230,150,0.4)'); g.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.fillStyle = g; ctx.fillRect(sx - sz * 1.2, sy - sz * 1.2, sz * 2.4, sz * 2.4);
+        ctx.globalCompositeOperation = 'source-over';
+        if (T >= RW.fly && Math.random() < 0.8) particles.push(spark(pos[0], pos[1], COL.gold));
+      }
+      // scritta: compare con un colpo, resta, poi svanisce
+      const t0 = RW.burst + 0.15;
+      if (T > t0) {
+        const k = T - t0, a = Math.min(1, k / 0.12) * Math.min(1, (life - T) / 0.45);
+        const pop = k < 0.18 ? 1.5 - k / 0.18 * 0.5 : 1;
+        const by = cssH * (cssW < 560 ? 0.2 : 0.17);
+        ctx.globalAlpha = Math.max(0, a);
+        // fascia scura dietro la scritta, così si legge anche sopra la colonna di luce
+        const bandH = Math.min(150, cssW / 4.2), band = ctx.createLinearGradient(0, by - 30, 0, by - 30 + bandH);
+        band.addColorStop(0, 'rgba(10,5,18,0)'); band.addColorStop(0.25, 'rgba(10,5,18,0.72)');
+        band.addColorStop(0.75, 'rgba(10,5,18,0.72)'); band.addColorStop(1, 'rgba(10,5,18,0)');
+        ctx.fillStyle = band; ctx.fillRect(0, by - 30, cssW, bandH);
+        panelText(R.rare ? "BENEDIZIONE DELL'ALBA!" : 'POTENZIAMENTO!', cssW / 2, by, 'center', Math.min(22, cssW / 20), R.rare ? '#ff9a6a' : '#fff3c4');
+        let big = Math.min(50, cssW / 9);
+        ctx.font = `${Math.round(big * FS)}px ${FONT}`;
+        const name = R.name.toUpperCase(), tw = ctx.measureText(name).width;
+        if (tw > cssW - 24) big *= (cssW - 24) / tw;
+        ctx.save();
+        ctx.translate(cssW / 2, by + big * 0.95);
+        ctx.scale(pop, pop);
+        panelText(name, 0, 0, 'center', big, COL.gold);
+        ctx.restore();
+        panelText(R.desc + (R.rare ? '  (×2)' : ''), cssW / 2, by + big * 0.95 + Math.max(30, big * 0.75), 'center', Math.min(20, cssW / 22), '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
     }
 
     // Moneta come icona dell'interfaccia, centrata in (x, y), alta circa `size` px.
@@ -707,13 +1231,55 @@
       for (const p of particles) {
         if (p.kind !== 'ghost') continue;
         const k = p.t / p.life;
-        ctx.globalAlpha = 0.3 * (1 - k);
-        drawSprite(p.img, p.x - p.f * k * 6, p.y, p.f, 0, JDEF.pivot.x, JDEF.pivot.y);
+        ctx.globalAlpha = (p.alpha || 0.3) * (1 - k);
+        drawSprite(p.img, p.still ? p.x : p.x - p.f * k * 6, p.y, p.f, 0, JDEF.pivot.x, JDEF.pivot.y);
       }
       ctx.globalAlpha = 1;
     }
 
+    // Sbriciola un fotogramma in pixel di cenere e braci che volano via.
+    const pixCache = new Map();
+    function pixelsOf(canvas, step) {
+      let l = pixCache.get(canvas);
+      if (l) return l;
+      l = [];
+      let d;
+      // aperto da file:// alcuni browser non lasciano leggere i pixel: niente sbriciolamento
+      try { d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; } catch (e) { pixCache.set(canvas, l); return l; }
+      for (let y = 0; y < canvas.height; y += step)
+        for (let x = (y / step) % 2 ? 1 : 0; x < canvas.width; x += step) {
+          const i = (y * canvas.width + x) * 4;
+          if (d[i + 3] > 0) l.push([x, y, `rgb(${d[i]},${d[i + 1]},${d[i + 2]})`]);
+        }
+      pixCache.set(canvas, l);
+      return l;
+    }
+    function disintegrate(p, fr, P) {
+      const k = RG.SPRITE_SCALE;
+      const budget = Math.max(0, 2600 - particles.length);
+      const list = pixelsOf(fr.img, 3);
+      const every = Math.max(1, Math.ceil(list.length / Math.max(1, budget)));
+      for (let i = 0; i < list.length; i += every) {
+        const [x, y, c] = list[i];
+        const wx = p.x + p.facing * (x - P.x) * k, wy = p.y + (y - P.y) * k;
+        const up = (P.y - y) / 100;   // la parte alta si stacca per prima
+        particles.push({ kind: 'pix', x: wx, y: wy, color: c, ember: Math.random() < 0.18,
+          vx: (p.dx || 0) * (40 + Math.random() * 60) + (Math.random() - 0.5) * 40, vy: -20 - Math.random() * 50 + (p.dy || 0) * 20,
+          t: 0, wait: (1 - up) * 0.2 + Math.random() * 0.08, life: 0.55 + Math.random() * 0.5 });
+      }
+    }
     function drawCorpse(p) {
+      const art = artOf(p.enemy);
+      if (art) {
+        // cade con i fotogrammi di morte; all'ultimo si sbriciola
+        const A = art.def.anims.death, i = Math.min(A.frames - 1, Math.floor(p.t * A.fps));
+        const fr = art.set.frames.death[i], P = art.def.pivot;
+        const slide = Math.min(1, p.t * 6) * 10;
+        const x = p.x + (p.dx || 0) * slide, y = p.y + (p.dy || 0) * slide * 0.5;
+        if (!p.done && p.t >= p.life - 0.06) { p.done = true; disintegrate({ ...p, x, y }, fr, P); return; }
+        if (!p.done) drawSprite(p.t < 0.06 ? fr.flash : fr.img, x, y, p.facing, 0, P.x, P.y);
+        return;
+      }
       // il nemico lampeggia, poi sprofonda e si sgretola in cenere
       const S = sprites[p.enemy] || sprites.vampire;
       const fr = S.walk[0], k = p.t / p.life;
@@ -757,6 +1323,7 @@
         const p = particles[i];
         p.t += dt;
         if (p.t >= p.life) { particles.splice(i, 1); continue; }
+        if (p.t < 0) continue;   // particella che parte in ritardo
         const k = p.t / p.life;
         switch (p.kind) {
           case 'fist': {
@@ -788,6 +1355,92 @@
             break;
           }
           case 'ghost': break;      // disegnata dietro ai personaggi, vedi drawGhosts
+          case 'pix': {
+            // un pixel del nemico sbriciolato: resta un attimo, poi sale e si
+            // scurisce in cenere (o brucia come brace)
+            if (p.wait > 0) { p.wait -= dt; p.t = 0; ctx.fillStyle = p.color; ctx.fillRect(snap(p.x), snap(p.y), 2.25, 2.25); break; }
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vy -= 30 * dt; p.vx *= 0.97;
+            ctx.globalAlpha = 1 - k * k;
+            ctx.fillStyle = k < 0.12 ? p.color : p.ember ? (k < 0.5 ? '#ff6a3a' : '#b3122e') : (k < 0.45 ? '#5a4a66' : '#2a2433');
+            const sz = k < 0.3 ? 1.5 : 0.75;
+            ctx.fillRect(snap(p.x), snap(p.y), sz, sz);
+            ctx.globalAlpha = 1;
+            break;
+          }
+          case 'streak': {
+            // scheggia di luce: riga dalla posizione indietro lungo la velocità
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.9; p.vy = p.vy * 0.9 + 200 * dt;
+            ctx.fillStyle = k < 0.3 ? '#ffffff' : k < 0.65 ? '#ffe08a' : '#f29a2e';
+            const n = 5, l = 0.022;
+            for (let j = 0; j < n * (1 - k) + 1; j++) ctx.fillRect(snap(p.x - p.vx * l * j / n), snap(p.y - p.vy * l * j / n), 0.75, 0.75);
+            break;
+          }
+          case 'trail': {
+            // scia del braccio: striscia dorata che si assottiglia verso la spalla
+            const x0 = Math.min(p.x, p.x2), x1 = Math.max(p.x, p.x2), len = x1 - x0, wMax = p.big ? 7 : 4.5;
+            plot(x0 - 1, p.y - wMax, x1 + 1, p.y + wMax, (x, y) => {
+              const u = p.f > 0 ? (x - x0) / len : (x1 - x) / len;       // 0 spalla, 1 pugno
+              if (u < 0 || u > 1) return null;
+              const w = wMax * u * (1 - k * 0.8) - (1 - u) * 1.5;
+              const dy = Math.abs(y - p.y);
+              if (dy > w) return null;
+              if (u < k * 1.1) return null;                                 // si consuma dalla spalla
+              return dy < w * 0.35 ? '#ffffff' : dy < w * 0.7 ? '#ffd56b' : '#e08a1e';
+            });
+            break;
+          }
+          case 'aircut': {
+            // taglio d'aria: mezzaluna che si apre davanti al pugno
+            const R0 = (p.big ? 10 : 6) + k * (p.big ? 30 : 16), th = (p.big ? 4.5 : 3) * (1 - k) + 0.75;
+            const cx = p.x - p.f * 6;
+            plot(cx - R0 - 6, p.y - R0 - 6, cx + R0 + 6, p.y + R0 + 6, (x, y) => {
+              const dx = (x - cx) * p.f, dy = (y - p.y) * 0.8, r = Math.hypot(dx, dy);
+              if (dx <= 0 || Math.abs(r - R0) > th) return null;
+              const a = Math.abs(Math.atan2(dy, dx));
+              if (a > 1.2 - k * 0.3) return null;
+              return a > 0.9 ? '#e08a1e' : r < R0 ? '#ffffff' : '#ffd56b';
+            });
+            break;
+          }
+          case 'sunring': {
+            // onda solare del colpo finale: anello con otto raggi che gira
+            const R0 = 8 + Math.pow(k, 0.5) * 34, th = 1.8 * (1 - k) + 0.4, rot = p.rot + k * 0.8;
+            ctx.globalAlpha = k < 0.35 ? 1 : (1 - k) / 0.65;
+            plot(p.x - R0 - 16, p.y - R0 - 16, p.x + R0 + 16, p.y + R0 + 16, (x, y) => {
+              const dx = x - p.x, dy = y - p.y, r = Math.hypot(dx, dy);
+              if (Math.abs(r - R0) <= th) return r < R0 ? '#ffffff' : '#ffd56b';
+              // raggi a triangolo fuori dall'anello
+              const a = Math.atan2(dy, dx) / (Math.PI * 2) * 8 + rot * 8;
+              const fr = Math.abs(a - Math.round(a));                    // 0 al centro del raggio
+              const out = r - R0 - th;
+              if (out > 0 && out < 12 * (1 - k * 0.5) && fr < 0.14 * (1 - out / 13)) return out < 4 ? '#fff0b0' : '#f2a83a';
+              return null;
+            });
+            ctx.globalAlpha = 1;
+            break;
+          }
+          case 'hitspark': {
+            // scintilla d'impatto: nucleo bianco a rombo e raggi in croce che si staccano
+            // (disegnata riga per riga sulla griglia dei pixel: costa poco anche con tanti colpi)
+            const big = p.big ? 1.6 : 1, K = RG.SPRITE_SCALE;
+            const len = (8 + k * 14) * big, core = (4 * (1 - k * 1.5)) * big, gap = k * 8 * big;
+            const rays = p.rot ? [[0.707, 0.707], [-0.707, 0.707]] : [[1, 0], [0, 1]];
+            if (p.big) rays.push(...(p.rot ? [[1, 0], [0, 1]] : [[0.707, 0.707], [-0.707, 0.707]]));
+            if (core > 0) {
+              ctx.fillStyle = k < 0.3 ? '#ffffff' : '#fff0b0';
+              for (let r = -core; r <= core; r += K) { const w = core - Math.abs(r); ctx.fillRect(snap(p.x - w), snap(p.y + r), snap(w * 2) + K, K); }
+            }
+            for (let j = 0; j < rays.length; j++) {
+              const [rx, ry] = rays[j], L = j === 0 ? len : len * 0.7;
+              for (let d = gap; d < L; d += K) {
+                ctx.fillStyle = d < L * 0.5 ? '#ffffff' : '#ffd56b';
+                const th = d < L * 0.4 && !k ? K * 2 : K;
+                ctx.fillRect(snap(p.x + rx * d), snap(p.y + ry * d), th, th);
+                ctx.fillRect(snap(p.x - rx * d), snap(p.y - ry * d), th, th);
+              }
+            }
+            break;
+          }
           case 'shock': {
             // onda d'urto davanti al pugno, a pixel
             const r = 4 + k * 22, a = 1 - k;
@@ -865,15 +1518,17 @@
             const a0 = Math.atan2(p.ay, p.ax);
             ctx.globalCompositeOperation = 'lighter';
             ctx.strokeStyle = `rgba(255,40,70,${0.9 * (1 - k)})`; ctx.lineWidth = 8 * (1 - k) + 2;
-            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, 50 + k * 20, a0 - 1.1, a0 + 1.1); ctx.stroke();
-            ctx.strokeStyle = `rgba(255,200,210,${0.8 * (1 - k)})`; ctx.lineWidth = 2;
-            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, 48 + k * 20, a0 - 0.9, a0 + 0.9); ctx.stroke();
+            const R0 = p.big ? 85 : 50, A0 = p.big ? 1.4 : 1.1;
+            if (p.big) ctx.lineWidth = 14 * (1 - k) + 3;
+            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, R0 + k * 25, a0 - A0, a0 + A0); ctx.stroke();
+            ctx.strokeStyle = `rgba(255,200,210,${0.8 * (1 - k)})`; ctx.lineWidth = p.big ? 3 : 2;
+            ctx.beginPath(); ctx.arc(p.x - p.ax * 40, p.y - p.ay * 20, R0 - 2 + k * 25, a0 - A0 * 0.82, a0 + A0 * 0.82); ctx.stroke();
             ctx.globalCompositeOperation = 'source-over';
             break;
           }
           case 'glint': {
             // il maggiordomo sta per lanciare: un lampo bianco sopra di lui
-            ctx.fillStyle = `rgba(255,255,255,${1 - k})`;
+            ctx.fillStyle = p.red ? `rgba(255,60,80,${1 - k})` : `rgba(255,255,255,${1 - k})`;
             const r = snap(3 + k * 6);
             ctx.fillRect(snap(p.x) - 0.75, snap(p.y) - r, 1.5, r * 2); ctx.fillRect(snap(p.x) - r, snap(p.y) - 0.75, r * 2, 1.5);
             break;
@@ -890,12 +1545,34 @@
           case 'ring': {
             // onda dorata del respiro all'uscita dal level up (rossa per l'urlo del boss)
             ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = p.red ? `rgba(255,50,80,${0.8 * (1 - k)})` : `rgba(242,193,78,${0.8 * (1 - k)})`;
+            ctx.strokeStyle = p.red ? `rgba(255,50,80,${0.8 * (1 - k)})` : p.cold ? `rgba(170,220,255,${0.8 * (1 - k)})` : `rgba(242,193,78,${0.8 * (1 - k)})`;
             ctx.lineWidth = 10 * (1 - k) + 2;
             ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * (0.3 + k * 0.8), p.r * (0.3 + k * 0.8) * 0.75, 0, 0, 7); ctx.stroke();
             ctx.globalCompositeOperation = 'source-over';
             break;
           }
+          case 'drain': {
+            // goccia di sangue che spirala verso il boss
+            const r = p.r * (1 - k), a = p.a + k * 2.2;
+            const x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r * 0.7;
+            ctx.fillStyle = k > 0.7 ? '#ff6a6a' : COL.blood;
+            ctx.fillRect(snap(x) - 1.5, snap(y) - 1.5, 3, 3);
+            ctx.fillStyle = `rgba(160,10,30,${0.5 * (1 - k)})`;
+            ctx.fillRect(snap(x - Math.cos(a + 1.57) * 4) - 0.75, snap(y - Math.sin(a + 1.57) * 3) - 0.75, 1.5, 1.5);
+            break;
+          }
+          case 'pillar': {
+            // colonna di sangue che si alza dal terreno
+            const hgt = 110 * Math.sin(Math.min(1, k * 2.2) * Math.PI / 2), w = 10 * (1 - k) + 2;
+            ctx.globalCompositeOperation = 'lighter';
+            const g = ctx.createLinearGradient(0, p.y - hgt, 0, p.y);
+            g.addColorStop(0, 'rgba(255,60,80,0)'); g.addColorStop(1, `rgba(255,40,60,${0.85 * (1 - k)})`);
+            ctx.fillStyle = g; ctx.fillRect(snap(p.x - w / 2), snap(p.y - hgt), w, hgt);
+            ctx.fillStyle = `rgba(255,210,210,${0.8 * (1 - k)})`; ctx.fillRect(snap(p.x) - 0.75, snap(p.y - hgt), 1.5, hgt);
+            ctx.globalCompositeOperation = 'source-over';
+            break;
+          }
+          // 'crater' è disegnato a terra (drawGroundFx)
           // 'corpse' è disegnato con gli sprite, in ordine di profondità
         }
       }
@@ -909,12 +1586,64 @@
         if (t.t >= t.life) { texts.splice(i, 1); continue; }
         const k = t.t / t.life;
         const pop = k < 0.15 ? 1 + (0.15 - k) * 4 : 1;
-        ctx.font = `${Math.round(13 * FS * pop)}px ${FONT}`;
+        ctx.font = `${Math.round((t.big ? 19 : 13) * FS * pop)}px ${FONT}`;
         ctx.globalAlpha = 1 - k * k;
         ctx.fillStyle = '#120c1c';
         ctx.fillText(t.text, t.x + 1.5, t.y - k * 26 + 1.5);
         ctx.fillStyle = t.color; ctx.fillText(t.text, t.x, t.y - k * 26);
       }
+      ctx.globalAlpha = 1;
+    }
+
+    // Lampo del colpo finale (sopra il mondo, a piena risoluzione): un velo
+    // chiaro per un istante e linee di velocità che partono dal punto colpito.
+    function drawImpact(I, toCss, dt) {
+      I.t += dt;
+      if (I.t >= I.life) { impact = null; return; }
+      const k = I.t / I.life, [cx, cy] = toCss(I.x, I.y);
+      ctx.save();
+      if (k < 0.35) { ctx.fillStyle = `rgba(255,244,214,${0.22 * (1 - k / 0.35)})`; ctx.fillRect(0, 0, cssW, cssH); }
+      ctx.strokeStyle = `rgba(255,250,235,${0.55 * (1 - k)})`;
+      ctx.lineWidth = 2;
+      const R = Math.max(cssW, cssH);
+      for (let i = 0; i < 26; i++) {
+        const a = i / 26 * Math.PI * 2 + (i * 7.3 % 1) * 0.2, r0 = 70 + (i * 37 % 50) + k * 60;
+        ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Rallentatore della schivata perfetta: velo freddo, bordi scuri e linee
+    // del tempo che scorrono piano. Entra di colpo, esce sfumando.
+    function drawSlow(dt) {
+      slowFx.t += dt;
+      if (slowFx.t >= slowFx.life) { slowFx = null; return; }
+      const k = slowFx.t / slowFx.life, a = k < 0.08 ? 1 : k > 0.7 ? (1 - k) / 0.3 : 1;
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(70,110,200,0.16)'; ctx.fillRect(0, 0, cssW, cssH);
+      const R = Math.max(cssW, cssH);
+      const gr = ctx.createRadialGradient(cssW / 2, cssH / 2, R * 0.28, cssW / 2, cssH / 2, R * 0.7);
+      gr.addColorStop(0, 'rgba(10,14,40,0)'); gr.addColorStop(1, 'rgba(10,14,40,0.6)');
+      ctx.fillStyle = gr; ctx.fillRect(0, 0, cssW, cssH);
+      // bordo dorato sottile, come una cornice del tempo fermo
+      ctx.strokeStyle = 'rgba(255,213,107,0.5)'; ctx.lineWidth = 3;
+      ctx.strokeRect(6, 6, cssW - 12, cssH - 12);
+      ctx.restore();
+    }
+
+    // Contatore della combo: compare dal quinto colpo di fila.
+    function drawCombo() {
+      if (combo.n < 5 || combo.t > 1.0) return;
+      const pop = combo.t < 0.08 ? 1 + (0.08 - combo.t) * 4 : 1;
+      ctx.globalAlpha = combo.t > 0.7 ? (1 - combo.t) / 0.3 : 1;
+      ctx.save();
+      ctx.translate(cssW - 20, cssH * 0.42);
+      ctx.scale(pop, pop);
+      panelText(`${combo.n}`, 0, 0, 'right', 30, combo.n >= 20 ? '#ff7a5a' : COL.gold);
+      panelText('COLPI', 0, 30, 'right', 13, '#fff3c4');
+      ctx.restore();
       ctx.globalAlpha = 1;
     }
 
@@ -1009,6 +1738,7 @@
       const targets = [];
       if (state.boss && state.boss.state !== 'dead') targets.push({ x: state.boss.x, y: state.boss.y - 40, color: '#ff4d66' });
       if (state.exit) targets.push({ x: state.exit.x, y: state.exit.y, color: COL.gold, label: state.exit.next });
+      for (const c of state.chests) if (c.state === 'idle') targets.push({ x: c.x, y: c.y - 16, color: '#e0a040' });
       for (const t of targets) {
         const [sx, sy] = toCss(t.x, t.y);
         const m = 36;
@@ -1162,6 +1892,17 @@
       ctx.strokeStyle = COL.gold; ctx.lineWidth = 2.5; ctx.stroke();
       ctx.globalAlpha = 1;
       panelText('PUGNI', bx, by, 'center', 14, '#fff8e0');
+      // pulsante difesa: si riempie con la ricarica
+      const D = view.defBtn, h = state.hero, cd = RG.CONFIG.hero.defense.cooldown, ready = (h.defCd || 0) <= 0;
+      if (D) {
+        ctx.globalAlpha = view.defendHeld ? 0.9 : 0.55;
+        ctx.fillStyle = ready ? 'rgba(120,180,255,0.35)' : 'rgba(40,40,70,0.4)';
+        ctx.beginPath(); ctx.arc(D.x, D.y, D.r, 0, 7); ctx.fill();
+        ctx.strokeStyle = ready ? '#bfe8ff' : '#6a7090'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(D.x, D.y, D.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - (h.defCd || 0) / cd)); ctx.stroke();
+        ctx.globalAlpha = 1;
+        panelText(h.moving ? 'SCATTO' : 'PARATA', D.x, D.y, 'center', 12, '#f0f6ff');
+      }
     }
 
     function veil(alpha, color) {
@@ -1203,14 +1944,25 @@
       panelText('prototipo — Borgo di campagna', cssW / 2, ty + big * 0.95, 'center', Math.max(14, big * 0.4), '#cdb8f0');
       const touch = 'ontouchstart' in window;
       const help = touch
-        ? ['Pollice sinistro: muoviti', 'Tieni premuto a destra: raffica di pugni']
-        : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni'];
+        ? ['Pollice sinistro: muoviti', 'Tieni premuto a destra: raffica di pugni', 'Tasto azzurro: scatto o parata']
+        : ['WASD o frecce: muoviti', 'J, Z o clic tenuto: raffica di pugni', 'Spazio, K o tasto destro: scatto se ti muovi, parata se sei fermo', 'M: audio sì / no'];
       const hy = ty + big * 0.95 + 40;
       help.forEach((l, i) => panelText(l, cssW / 2, hy + i * 22, 'center', 15, '#eee6ff'));
       // pulsanti
       const bw = Math.min(200, (cssW - 48) / 2), bh = 48, gap = 16;
-      const tests = RG.CONFIG.testButtons;
-      const by = Math.min(cssH - bh - (tests ? 110 : 46), Math.max(hy + 64, cssH * 0.62));
+      const tests = RG.CONFIG.testButtons, a = ui.audio;
+      // schermi bassi e larghi (telefono in orizzontale): prove e volumi su una riga sola
+      const small = [];
+      if (tests) small.push(['test:boss', 'Prova boss', { size: 15, color: '#ffb0b8', border: '#8e1129' }], ['test:zona2', 'Zona 2', { size: 15, color: '#cdb8f0' }], ['test:casse', 'Prova casse', { size: 15, color: COL.gold, border: COL.goldDeep }]);
+      if (a) {
+        // volumi: ogni tocco passa al 25% successivo (0 = spento)
+        const pct = (v, off) => (a.muted || v === 0 ? off : Math.round(v * 100) + '%');
+        small.push(['audio:music', `♪ Musica: ${pct(a.music, 'spenta')}`, { size: 15, color: '#9ff0ff' }],
+          ['audio:sfx', `Effetti: ${pct(a.sfx, 'spenti')}`, { size: 15, color: '#9ff0ff' }]);
+      }
+      const oneRow = small.length > 2 && cssH < 560 && cssW >= 640;
+      const rows = oneRow ? 1 : Math.ceil(small.length / 2);
+      const by = Math.min(cssH - bh - (oneRow ? 44 : 58) - rows * (oneRow ? 46 : 50), Math.max(hy + 64, cssH * 0.6));
       const bx = (cssW - bw * 2 - gap) / 2;
       button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
       button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });
@@ -1218,11 +1970,14 @@
       if (ui.lastRun) panelText(`Ultima partita: +${ui.lastRun.coins} monete · ${fmtTime(ui.lastRun.time)}`, cssW / 2, by - 22, 'center', 14, '#cdb8f0');
       const line = d.runs ? `Monete: ${d.coins} · Record: ${fmtTime(d.bestTime)}` : `Monete: ${d.coins}`;
       panelText(line, cssW / 2, by + bh + 24, 'center', 14, COL.gold);
-      if (tests) {
-        // pulsanti di prova (RG.CONFIG.testButtons): si tolgono mettendolo a false
-        const ty2 = by + bh + 46;
-        button('test:boss', 'Prova boss', bx, ty2, bw, 40, { focus, size: 15, color: '#ffb0b8', border: '#8e1129' });
-        button('test:zona2', 'Zona 2', bx + bw + gap, ty2, bw, 40, { focus, size: 15, color: '#cdb8f0' });
+      // pulsanti di prova (RG.CONFIG.testButtons: si tolgono mettendolo a false) e volumi
+      const sy = by + bh + (oneRow ? 40 : 46);
+      if (oneRow) {
+        const sw = Math.min(170, (cssW - 32 - gap * (small.length - 1)) / small.length);
+        const sx = (cssW - sw * small.length - gap * (small.length - 1)) / 2;
+        small.forEach(([id, label, o], i) => button(id, label, sx + i * (sw + gap), sy, sw, 40, Object.assign({ focus }, o)));
+      } else {
+        small.forEach(([id, label, o], i) => button(id, label, bx + (i % 2) * (bw + gap), sy + Math.floor(i / 2) * 50, bw, 40, Object.assign({ focus }, o)));
       }
     }
 

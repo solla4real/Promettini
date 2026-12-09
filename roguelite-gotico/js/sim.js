@@ -286,6 +286,9 @@
       moving: false, walkTime: 0,
       attackCd: 0, attacking: 0, attackDur: 0, impactAt: 0, impactDone: true, punchCount: 0,
       invuln: 0, hurtTime: 0, alive: true,
+      // difesa: ricarica, tasto tenuto in memoria, scatto, guardia, contrattacco
+      defCd: 0, defBuf: 0, dodgeT: 0, dodgeI: 0, dodgeX: 1, dodgeY: 0, perfectUsed: false,
+      parryT: 0, parryAge: 0, counterT: 0, counter: false,
       st: null,                            // statistiche correnti, da heroStats()
     };
   }
@@ -296,7 +299,8 @@
     const H = C.hero, A = H.attack, u = s.upg, pk = s.perks;
     const lv = (id) => u[id] || 0;
     const per = (id) => upgradeDef(id).per;
-    const bonus = (id) => lv(id) * per(id) + (pk[id] || 0);
+    const chest = (id) => (s.chestBonus && s.chestBonus[id]) || 0;   // casse (js/chests.js)
+    const bonus = (id) => lv(id) * per(id) + (pk[id] || 0) + chest(id);
     const st = {
       maxHp: H.maxHp + bonus('hp'),
       damage: A.damage * (1 + bonus('damage')),
@@ -304,8 +308,9 @@
       range: A.range * (1 + bonus('reach')),
       speed: H.speed * (1 + bonus('speed')),
       magnet: C.xp.magnet * (1 + bonus('magnet')),
-      regen: lv('regen') * per('regen'),
-      armor: lv('armor') * per('armor'),
+      regen: lv('regen') * per('regen') + chest('regen'),
+      xpMult: 1 + bonus('xp'),            // level up + bottega + casse
+      armor: Math.min(0.75, lv('armor') * per('armor') + chest('armor')),
     };
     s.hero.st = st;
     s.hero.maxHp = st.maxHp;
@@ -331,6 +336,8 @@
       kx: 0, ky: 0, facing: 1, contactCd: 0, flash: 0, walkTime: Math.random() * 10,
       throwCd: d.ranged ? d.ranged.every * (0.5 + Math.random() * 0.6) : 0, windup: 0,
       strafe: Math.random() < 0.5 ? -1 : 1, banish: 0,
+      act: null, actT: 0, clawCd: Math.random() * 0.6, aimX: 1, aimY: 0, hurtT: 0, lastFin: false, struck: false,
+      rise: d.rise || 0, thrown: 0,
     };
   }
 
@@ -370,9 +377,10 @@
       kills: 0, damageDealt: 0,
       events: [],                 // effetti per il renderer, svuotati da lui
     };
+    RG.chests.init(s, opts && opts.start === 'casse');   // casse casuali (js/chests.js)
     heroStats(s);
     s.hero.hp = s.hero.maxHp;
-    if (opts && opts.start) {
+    if (opts && (opts.start === 'boss' || opts.start === 'zona2')) {
       // partenza di prova: livelli presi a caso, come dopo 5 minuti di gioco
       for (let i = 0; i < 14; i++) {
         const pool = C.upgrades.filter((u) => (s.upg[u.id] || 0) < u.max);
@@ -401,9 +409,10 @@
     s.enemies.length = 0; s.shots.length = 0;
     s.boss = null; s.exit = null; s.flow = null;
     // gemme e monete rimaste nella zona vecchia vengono raccolte
-    for (const g of s.gems) gainXp(s, g.v * (1 + (s.perks.xp || 0)));
+    for (const g of s.gems) gainXp(s, g.v * s.hero.st.xpMult);
     for (const c of s.coinDrops) s.coins += c.v * (1 + (s.perks.coins || 0));
     s.gems.length = 0; s.coinDrops.length = 0;
+    s.chests.length = 0;
     s.spawnTimer = C.zoneSafeTime;
     s.zoneTime = 0;
     s.events.push({ type: 'zone', index: idx, name: def.name });
@@ -414,15 +423,20 @@
     if (s.mode === 'dead') { s.deadTime += dt; updateEnemiesIdle(s, dt); return; }
     if (s.mode === 'levelup') return;          // tempo fermo finché non si sceglie
     if (s.mode === 'transition') { updateTransition(s, dt); return; }
+    if (s.mode === 'reward') { RG.chests.updateReward(s, dt); return; }   // potenziamento da una cassa: tempo fermo
     if (s.hitstop > 0) { s.hitstop -= dt; return; }
-    s.time += dt;
-    updateFlow(s, dt);
+    // rallentatore della schivata perfetta: il mondo va piano, Julius no
+    const wdt = s.slowmo > 0 ? dt * C.hero.defense.dodge.slowFactor : dt;
+    if (s.slowmo > 0) s.slowmo = Math.max(0, s.slowmo - dt);
+    s.time += wdt;
+    updateFlow(s, wdt);
     updateHero(s, cmd, dt);
-    updateWaves(s, dt);
-    updateBoss(s, dt);
-    updateEnemies(s, dt);
-    updateShots(s, dt);
+    updateWaves(s, wdt);
+    updateBoss(s, wdt);
+    updateEnemies(s, wdt);
+    updateShots(s, wdt);
     updatePickups(s, dt);
+    RG.chests.update(s, dt);
     updateExit(s, dt);
     if (s.hero.hp <= 0 && s.revives > 0) revive(s);
     if (s.hero.hp > 0 && s.pendingLevels > 0 && s.mode === 'playing') openLevelUp(s);
@@ -434,9 +448,24 @@
   }
 
   // Danno all'eroe da qualsiasi fonte (contatto, proiettili, scatto del boss).
-  function hurtHero(s, amount, fromX, fromY, kb) {
+  // src dice da dove arriva il colpo, per la difesa:
+  //   { kind: 'melee', e } artigliata/morso/afferrata, { kind: 'contact', e|b },
+  //   { kind: 'shot', p } proiettile, { kind: 'boss', b, attack } fendente o scatto.
+  // Restituisce true solo se Julius ha preso il colpo.
+  function hurtHero(s, amount, fromX, fromY, kb, src) {
     const h = s.hero;
-    if (h.invuln > 0 || !h.alive) return false;
+    if (!h.alive) return false;
+    if (h.dodgeI > 0) { dodged(s, src); return false; }
+    let guarded = false;
+    if (h.parryT > 0) {
+      const P = C.hero.defense.parry;
+      if (h.parryAge <= P.window) { parried(s, fromX, fromY, src); return false; }
+      // guardia alzata ma in ritardo sul tempo: blocchi solo una parte
+      if (h.invuln > 0) return false;
+      amount *= 1 - P.guard; guarded = true;
+      kb = (kb == null ? C.hero.knockback : kb) * 0.3;
+    }
+    if (h.invuln > 0) return false;
     const dmg = Math.max(1, Math.round(amount * (1 - h.st.armor)));
     h.hp -= dmg;
     h.invuln = C.hero.invuln;
@@ -444,17 +473,129 @@
     const dx = h.x - fromX, dy = h.y - fromY, d = Math.hypot(dx, dy) || 1;
     const k = kb == null ? C.hero.knockback : kb;
     h.kx += dx / d * k; h.ky += dy / d * k;
-    s.events.push({ type: 'heroHurt', x: h.x, y: h.y - 24, amount: dmg });
+    s.events.push({ type: 'heroHurt', x: h.x, y: h.y - 24, amount: dmg, guarded });
+    if (guarded) h.parryT = 0;
     return true;
   }
 
+  // ---------- difesa ----------
+  // Colpo arrivato durante lo scatto: se era un attacco (non un semplice
+  // contatto) è una schivata perfetta, una volta per scatto.
+  function dodged(s, src) {
+    const h = s.hero, D = C.hero.defense.dodge;
+    if (src && src.kind === 'melee') src.e.struck = true;
+    if (src && src.kind === 'shot') src.p.dodged = true;
+    if (src && src.kind === 'boss' && src.attack === 'dash') src.b.dashHit = true;
+    if (!src || src.kind === 'contact' || h.perfectUsed) return;
+    h.perfectUsed = true;
+    s.slowmo = D.perfectSlow;
+    h.defCd = Math.min(h.defCd, D.perfectCooldown);
+    s.events.push({ type: 'perfectDodge', x: h.x, y: h.y });
+  }
+
+  // Parata perfetta: il colpo si infrange sul disco solare. Chi ha attaccato
+  // resta stordito, i proiettili tornano indietro, il boss barcolla; Julius
+  // ha un secondo per il contrattacco.
+  function parried(s, fromX, fromY, src) {
+    const h = s.hero, P = C.hero.defense.parry;
+    h.parryT = 0;
+    h.counterT = P.counterTime;
+    h.defCd = Math.min(h.defCd, P.successCooldown);
+    h.invuln = Math.max(h.invuln, 0.15);
+    let ax = fromX - h.x, ay = fromY - h.y;
+    const al = Math.hypot(ax, ay) || 1; ax /= al; ay /= al;
+    if (Math.abs(ax) > 0.05) h.facing = ax > 0 ? 1 : -1;
+    h.aimX = ax; h.aimY = ay;
+    s.hitstop = Math.max(s.hitstop || 0, P.hitstop);
+    let what = 'enemy';
+    if (src && src.e) stunEnemy(s, src.e, ax, ay, P.stun);
+    if (src && src.kind === 'shot') {
+      const p = src.p;
+      p.reflected = true; p.vx = -p.vx * P.reflectMult; p.vy = -p.vy * P.reflectMult;
+      // torna verso chi l'ha lanciato: il nemico (o il boss) più vicino davanti
+      const sp = Math.hypot(p.vx, p.vy), ux = p.vx / sp, uy = p.vy / sp;
+      let best = null, bestD = 700;
+      const cands = s.boss && s.boss.state !== 'dead' ? s.enemies.concat([s.boss]) : s.enemies;
+      for (const e of cands) {
+        const dx = e.x - p.x, dy = e.y - 24 - p.y, d = Math.hypot(dx, dy) || 1;
+        if ((dx * ux + dy * uy) / d < 0.85 || d >= bestD) continue;
+        best = e; bestD = d;
+      }
+      if (best) { const dx = best.x - p.x, dy = best.y - 24 - p.y, d = Math.hypot(dx, dy) || 1; p.vx = dx / d * sp; p.vy = dy / d * sp; }
+      p.dmg *= P.reflectDamage; p.life = Math.max(p.life, 1.6);
+      what = 'shot';
+    }
+    if (src && src.b) {
+      const b = src.b;
+      what = 'boss';
+      if (src.kind === 'boss') {
+        b.state = 'stagger'; b.t = b.tMax = P.bossStun; b.dashLeft = 0; b.chain = 0; b.volleys = 0;
+        b.kx += ax * 180; b.ky += ay * 180;
+        s.events.push({ type: 'bossStagger', x: b.x, y: b.y });
+      } else { b.kx += ax * 120; b.ky += ay * 120; b.contactCd = Math.max(b.contactCd, 0.8); }
+    }
+    // l'onda della parata spinge via chi è troppo vicino
+    for (const e of s.enemies) {
+      const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy) || 1;
+      if (d > P.pushRadius || (src && e === src.e)) continue;
+      e.kx += dx / d * P.push; e.ky += dy / d * P.push;
+    }
+    s.events.push({ type: 'parry', x: h.x, y: h.y, ax, ay, what });
+  }
+
+  function stunEnemy(s, e, ax, ay, time) {
+    e.stun = time;
+    e.act = null; e.windup = 0;
+    e.clawCd = Math.max(e.clawCd || 0, 0.6);
+    e.contactCd = Math.max(e.contactCd || 0, time);
+    e.kx += ax * 90; e.ky += ay * 90;
+    e.flash = 0.12;
+    s.events.push({ type: 'stun', x: e.x, y: e.y, id: e.id, enemy: e.type, time });
+  }
+
+  // Tasto difesa: in movimento scatto, da fermo parata.
+  function startDefense(s, mx, my) {
+    const h = s.hero, DF = C.hero.defense;
+    h.defBuf = 0; h.defCd = DF.cooldown;
+    // annulla il pugno in corso
+    h.attacking = 0; h.attackDur = 0; h.impactDone = true;
+    if (h.moving) {
+      const l = Math.hypot(mx, my) || 1;
+      h.dodgeX = mx / l; h.dodgeY = my / l;
+      h.dodgeT = DF.dodge.time; h.dodgeI = DF.dodge.iframes; h.perfectUsed = false;
+      s.events.push({ type: 'dodge', x: h.x, y: h.y, ax: h.dodgeX, ay: h.dodgeY });
+    } else {
+      h.parryT = DF.parry.stance; h.parryAge = 0;
+      s.events.push({ type: 'parryStart', x: h.x, y: h.y });
+    }
+  }
+
   function updateHero(s, cmd, dt) {
-    const h = s.hero, H = C.hero;
+    const h = s.hero, H = C.hero, DF = H.defense;
     let mx = cmd.mx || 0, my = cmd.my || 0;
     const len = Math.hypot(mx, my);
     if (len > 1) { mx /= len; my /= len; }
-    h.moving = len > 0.15;
-    if (h.moving) {
+    // difesa: il tasto resta in memoria per un attimo (buffer)
+    h.defCd = Math.max(0, h.defCd - dt);
+    h.dodgeI = Math.max(0, h.dodgeI - dt);
+    h.counterT = Math.max(0, h.counterT - dt);
+    h.defBuf = cmd.defend ? DF.buffer : Math.max(0, h.defBuf - dt);
+    if (h.dodgeT <= 0 && h.parryT <= 0) h.moving = len > 0.15;
+    if (h.defBuf > 0 && h.defCd <= 0 && h.dodgeT <= 0 && h.parryT <= 0 && h.alive) startDefense(s, mx, my);
+    if (h.dodgeT > 0) {
+      // scatto: velocità piena, poi frena nell'ultimo 30%
+      const D = DF.dodge;
+      h.dodgeT = Math.max(0, h.dodgeT - dt);
+      const k = h.dodgeT > D.time * 0.3 ? 1 : 0.35 + 0.65 * h.dodgeT / (D.time * 0.3);
+      mx = h.dodgeX * D.speed * k / h.st.speed; my = h.dodgeY * D.speed * k / h.st.speed;
+      h.aimX = h.dodgeX; h.aimY = h.dodgeY;
+      if (Math.abs(h.dodgeX) > 0.1) h.facing = h.dodgeX > 0 ? 1 : -1;
+      h.moving = true;
+    } else if (h.parryT > 0) {
+      // guardia: fermo sul posto
+      h.parryT = Math.max(0, h.parryT - dt); h.parryAge += dt;
+      mx = my = 0; h.moving = false;
+    } else if (h.moving) {
       const l = Math.hypot(mx, my);
       h.aimX = mx / l; h.aimY = my / l;
       if (Math.abs(mx) > 0.1) h.facing = mx > 0 ? 1 : -1;
@@ -472,7 +613,7 @@
     h.attackCd = Math.max(0, h.attackCd - dt);
     h.attacking = Math.max(0, h.attacking - dt);
 
-    if (cmd.attack && h.attackCd <= 0) {
+    if (cmd.attack && h.attackCd <= 0 && h.dodgeT <= 0 && h.parryT <= 0) {
       // il pugno dura quanto l'animazione (js/animations.js), accorciata se i
       // pugni sono più veloci; il colpo ai nemici parte sul fotogramma d'impatto
       const T = RG.attackTiming(RG.ANIMATIONS.julius);
@@ -481,7 +622,15 @@
       h.attacking = dur; h.attackDur = dur;
       h.impactAt = T.impact * dur / T.duration; h.impactDone = false;
       h.punchCount++;
-      s.events.push({ type: 'attackStart', n: h.punchCount, dur, speed: T.duration / dur });
+      // combo: dopo una pausa ricomincia da capo; ogni `every` pugni il colpo finale
+      const F = H.attack.finisher;
+      h.combo = (s.time - (h.lastPunchAt == null ? -9 : h.lastPunchAt) > h.st.cooldown + F.comboWindow) ? 1 : (h.combo || 0) + 1;
+      h.lastPunchAt = s.time;
+      h.finisher = h.combo % F.every === 0;
+      // contrattacco dopo una parata: il pugno è un colpo finale potenziato
+      h.counter = h.counterT > 0;
+      if (h.counter) { h.finisher = true; h.counterT = 0; }
+      s.events.push({ type: 'attackStart', n: h.punchCount, dur, speed: T.duration / dur, fin: h.finisher, combo: h.combo, counter: h.counter });
     }
     if (h.attackDur > 0 && !h.impactDone && h.attackDur - h.attacking >= h.impactAt - 1e-6) {
       h.impactDone = true;
@@ -490,12 +639,14 @@
   }
 
   function punch(s) {
-    const h = s.hero, A = C.hero.attack;
-    const dmg = Math.round(h.st.damage), range = h.st.range;
+    const h = s.hero, A = C.hero.attack, F = A.finisher, fin = !!h.finisher;
+    const mult = h.counter ? C.hero.defense.parry.counterMult : fin ? F.damageMult : 1;
+    const dmg = Math.round(h.st.damage * mult), range = h.st.range * (fin ? F.rangeMult : 1);
+    const kbHit = A.knockback * (fin ? F.knockbackMult : 1);
     const cosArc = Math.cos(A.halfArc);
     let hits = 0;
     const px = h.x + h.aimX * 26, py = h.y + h.aimY * 26;
-    s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount, reach: range / A.range });
+    s.events.push({ type: 'punch', x: px, y: py, ax: h.aimX, ay: h.aimY, n: h.punchCount, reach: range / A.range, fin });
     for (const e of s.enemies) {
       const dx = e.x - h.x, dy = e.y - h.y;
       const d = Math.hypot(dx, dy);
@@ -506,8 +657,13 @@
       s.damageDealt += dmg;
       e.flash = 0.1;
       const nx = d > 0 ? dx / d : h.aimX, ny = d > 0 ? dy / d : h.aimY;
-      e.kx += nx * A.knockback; e.ky += ny * A.knockback;
-      s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg });
+      e.kx += nx * kbHit; e.ky += ny * kbHit;
+      e.hurtT = 0.2; e.lastFin = fin;
+      // il colpo finale interrompe la carica dell'artigliata
+      if (fin && e.act === 'windup') { e.act = null; e.clawCd = 0.5; }
+      if (fin && e.windup > 0) { e.windup = 0; e.throwCd = 0.8; }
+      if (e.stun > 0 && h.counter) e.stun = 0;    // il contrattacco sveglia (e scaraventa) lo stordito
+      s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg, fin, ax: nx, ay: ny, enemy: e.type, id: e.id, counter: h.counter });
       hits++;
     }
     const b = s.boss;
@@ -516,17 +672,20 @@
       if (d - b.r <= range && (d <= h.r + b.r || (dx * h.aimX + dy * h.aimY) / d >= cosArc)) {
         if (bossVulnerable(b)) {
           b.hp -= dmg; s.damageDealt += dmg; b.flash = 0.1;
-          const kb = A.knockback * b.def.knockbackTaken;
+          const kb = kbHit * b.def.knockbackTaken;
           b.kx += dx / d * kb; b.ky += dy / d * kb;
-          s.events.push({ type: 'hit', x: b.x + (h.x - b.x) * 0.3, y: b.y - 60, amount: dmg, boss: true });
+          s.events.push({ type: 'hit', x: b.x + (h.x - b.x) * 0.3, y: b.y - 60, amount: dmg, boss: true, fin, ax: dx / d, ay: dy / d });
         } else s.events.push({ type: 'blocked', x: b.x, y: b.y - 50 });
         hits++;
       }
     }
+    hits += RG.chests.punch(s, range, cosArc);
     // pausa d'impatto: il mondo si ferma un istante quando il pugno va a segno
-    if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
+    if (hits > 0 && fin) { s.hitstop = F.hitstop; s.lastHitstop = s.time; }
+    else if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
       s.hitstop = A.hitstop; s.lastHitstop = s.time;
     }
+    if (hits > 0) s.events.push({ type: 'punchHit', x: px, y: py, ax: h.aimX, ay: h.aimY, fin, hits, counter: h.counter });
   }
 
   // ---------- ondate ----------
@@ -658,6 +817,12 @@
         if (e.banish <= 0) e.hp = -1e9;
         continue;
       }
+      if (e.stun > 0) {
+        // stordito dalla parata: non si muove e non attacca
+        e.stun -= dt; e.hurtT = Math.max(0, e.hurtT - dt);
+        e.x += e.kx * dt; e.y += e.ky * dt; e.kx *= damp; e.ky *= damp;
+        continue;
+      }
       const dx = h.x - e.x, dy = h.y - e.y;
       const dist = Math.hypot(dx, dy) || 1;
       // l'inseguimento rallenta mentre il nemico è spinto via da un colpo
@@ -674,23 +839,63 @@
           e.windup -= dt;
           if (e.windup <= 0) {
             fireShot(s, e.x + e.facing * 8, e.y - 34, h.x, h.y - 20, R.speed, R.damage, R.radius, 'knife');
+            e.thrown = 0.3;
+            s.events.push({ type: 'throw', x: e.x, y: e.y - 34 });
             e.throwCd = R.every * (0.85 + s.rng() * 0.3);
           }
         } else {
           e.throwCd -= dt;
-          if (e.throwCd <= 0 && dist < 460) { e.windup = R.windup; s.events.push({ type: 'windup', x: e.x, y: e.y - 40 }); }
+          if (e.throwCd <= 0 && dist < 460) { e.windup = R.windup; s.events.push({ type: 'windup', x: e.x, y: e.y - 40, enemy: e.type }); }
           if (e.throwCd <= 0 && dist >= 460) e.throwCd = 0.3;
+        }
+      }
+      e.hurtT = Math.max(0, e.hurtT - dt);
+      e.thrown = Math.max(0, e.thrown - dt);
+      if (e.rise > 0) {
+        // sta uscendo dal terreno: non si muove e non attacca
+        e.rise -= dt; e.kx *= damp; e.ky *= damp;
+        continue;
+      }
+      const CL = d.melee;
+      if (CL) {
+        // artigliata: preavviso fermo, balzo col fendente, recupero
+        e.clawCd -= dt;
+        if (e.act) {
+          e.actT -= dt;
+          sp = 0;
+          if (e.act === 'strike') {
+            ux = e.aimX; uy = e.aimY; sp = CL.lunge;
+            // il colpo: va a segno una volta, se l'eroe è nel ventaglio davanti
+            const hx = h.x - e.x, hy = h.y - e.y, hd = Math.hypot(hx, hy) || 1;
+            if (!e.struck && h.dodgeI > 0 && hd - h.r <= CL.reach + C.hero.defense.dodge.nearMiss) dodged(s, { kind: 'melee', e });
+            if (!e.struck && hd - h.r <= CL.reach && (hd < e.r + h.r || (hx * e.aimX + hy * e.aimY) / hd >= Math.cos(CL.halfArc))) {
+              e.struck = true;
+              hurtHero(s, CL.damage, e.x, e.y, undefined, { kind: 'melee', e });
+            }
+          }
+          if (e.actT <= 0) {
+            if (e.act === 'windup') {
+              e.act = 'strike'; e.actT = CL.strike; e.struck = false;
+              s.events.push({ type: 'enemyStrike', x: e.x, y: e.y, ax: e.aimX, ay: e.aimY, facing: e.facing, id: e.id, enemy: e.type });
+            } else if (e.act === 'strike') { e.act = 'recover'; e.actT = CL.recover; }
+            else { e.act = null; e.clawCd = CL.cooldown * (0.8 + s.rng() * 0.4); }
+          }
+        } else if (e.clawCd <= 0 && dist < CL.trigger && h.alive) {
+          e.act = 'windup'; e.actT = CL.windup; sp = 0;
+          e.aimX = dx / dist; e.aimY = dy / dist;
+          e.facing = dx >= 0 ? 1 : -1;
+          s.events.push({ type: 'enemyWindup', x: e.x, y: e.y, id: e.id, enemy: e.type });
         }
       }
       e.x += (ux * sp + e.kx) * dt;
       e.y += (uy * sp + e.ky) * dt;
       e.kx *= damp; e.ky *= damp;
-      if (Math.abs(dx) > 2) e.facing = dx > 0 ? 1 : -1;
+      if (Math.abs(dx) > 2 && !e.act) e.facing = dx > 0 ? 1 : -1;
       e.walkTime += dt * (sp > 1 ? 1 : 0.35);
       e.contactCd = Math.max(0, e.contactCd - dt);
 
-      if (dist < e.r + h.r + 2 && e.contactCd <= 0 && h.invuln <= 0) {
-        if (hurtHero(s, d.contactDamage, e.x, e.y)) e.contactCd = d.contactCooldown;
+      if (d.contactDamage > 0 && dist < e.r + h.r + 2 && e.contactCd <= 0 && h.invuln <= 0) {
+        if (hurtHero(s, d.contactDamage, e.x, e.y, undefined, { kind: 'contact', e })) e.contactCd = d.contactCooldown;
       }
     }
     const b = s.boss;
@@ -715,7 +920,7 @@
       const def = C.enemies[e.type];
       dropGem(s, e.x, e.y, def.xp);
       if (def.coin && s.rng() < def.coin.chance) dropCoin(s, e.x + 6, e.y + 2, def.coin.value);
-      s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type });
+      s.events.push({ type: 'kill', x: e.x, y: e.y, facing: e.facing, enemy: e.type, fin: e.lastFin, kx: e.kx, ky: e.ky });
     }
   }
 
@@ -814,13 +1019,43 @@
         s.events.push({ type: 'shotGone', x: p.x, y: p.y, kind: p.kind });
         s.shots.splice(i, 1); continue;
       }
+      if (p.reflected) {
+        // proiettile parato: ora colpisce i nemici e il boss
+        if (reflectedHit(s, p, fx, fy)) { s.events.push({ type: 'shotGone', x: p.x, y: p.y, kind: p.kind, hit: true }); s.shots.splice(i, 1); }
+        continue;
+      }
       const dx = h.x - fx, dy = h.y - fy;
-      if (dx * dx + dy * dy < (p.r + h.r) ** 2 && h.invuln <= 0 && h.alive) {
-        hurtHero(s, p.dmg, p.x - p.vx, p.y - p.vy, C.hero.knockback * 0.5);
-        s.events.push({ type: 'shotGone', x: p.x, y: p.y, kind: p.kind, hit: true });
-        s.shots.splice(i, 1);
+      if (!p.dodged && h.dodgeI > 0 && dx * dx + dy * dy < (p.r + h.r + C.hero.defense.dodge.nearMiss) ** 2) dodged(s, { kind: 'shot', p });
+      if (!p.dodged && dx * dx + dy * dy < (p.r + h.r) ** 2 && h.alive) {
+        if (hurtHero(s, p.dmg, p.x - p.vx, p.y - p.vy, C.hero.knockback * 0.5, { kind: 'shot', p })) {
+          s.events.push({ type: 'shotGone', x: p.x, y: p.y, kind: p.kind, hit: true });
+          s.shots.splice(i, 1);
+        }
       }
     }
+  }
+
+  function reflectedHit(s, p, fx, fy) {
+    const l = Math.hypot(p.vx, p.vy) || 1, nx = p.vx / l, ny = p.vy / l;
+    for (const e of s.enemies) {
+      if (e.hp <= 0 || e.banish > 0) continue;
+      if ((e.x - fx) ** 2 + (e.y - fy) ** 2 > (e.r + p.r + 4) ** 2) continue;
+      const dmg = Math.round(p.dmg);
+      e.hp -= dmg; s.damageDealt += dmg; e.flash = 0.1; e.hurtT = 0.2;
+      e.kx += nx * 200; e.ky += ny * 200;
+      s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg, fin: true, ax: nx, ay: ny, enemy: e.type, id: e.id });
+      return true;
+    }
+    const b = s.boss;
+    if (b && b.state !== 'dead' && (b.x - fx) ** 2 + (b.y - fy) ** 2 < (b.r + p.r + 6) ** 2) {
+      if (bossVulnerable(b)) {
+        const dmg = Math.round(p.dmg);
+        b.hp -= dmg; s.damageDealt += dmg; b.flash = 0.1;
+        s.events.push({ type: 'hit', x: b.x, y: b.y - 60, amount: dmg, boss: true, fin: true, ax: nx, ay: ny });
+      } else s.events.push({ type: 'blocked', x: b.x, y: b.y - 50 });
+      return true;
+    }
+    return false;
   }
 
   // ---------- boss ----------
@@ -852,7 +1087,7 @@
 
   function nextBossAttack(s, b) {
     if (!b.bag.length) {
-      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'dash', 'nova'];
+      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'burst', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'burst', 'dash', 'nova'];
       for (let i = b.bag.length - 1; i > 0; i--) { const j = (s.rng() * (i + 1)) | 0; [b.bag[i], b.bag[j]] = [b.bag[j], b.bag[i]]; }
       if (b.bag[0] === b.attack) b.bag.push(b.bag.shift());   // niente due attacchi uguali di fila
     }
@@ -867,7 +1102,7 @@
     const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
     b.aimX = dx / d; b.aimY = dy / d;
     if (attack === 'dash') b.dashLen = D.dash.length;
-    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y });
+    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y, big: attack === 'slash' ? !!b.bigSlash : b.phase === 2 });
   }
 
   function updateBoss(s, dt) {
@@ -905,6 +1140,10 @@
       case 'rage':
         if (b.t <= 0) { b.state = 'chase'; b.t = 0.4; }
         break;
+      case 'stagger':
+        // parato da Julius: barcolla, poi torna a inseguire
+        if (b.t <= 0) { b.state = 'chase'; b.t = 0.5; }
+        break;
       case 'chase': {
         const [ux, uy] = chaseDir(s, b, dx, dy, dist);
         const sp = p2 ? D.speedPhase2 : D.speed;
@@ -912,12 +1151,13 @@
         // eroe a portata: pugno con fendente, prima degli altri attacchi
         if (dist < D.slash.trigger && b.slashCd <= 0 && b.t < (p2 ? 0.9 : 1.4)) {
           b.chain = 0; b.volleys = 0;
+          b.bigSlash = false;
           bossWindup(s, b, 'slash', p2 ? D.slash.windupPhase2 : D.slash.windup);
           break;
         }
         if (b.t <= 0) {
           const a = nextBossAttack(s, b);
-          const w = a === 'dash' ? (p2 ? D.dash.windupPhase2 : D.dash.windup) : D[a].windup;
+          const w = (a === 'dash' || a === 'burst') && p2 ? D[a].windupPhase2 : D[a].windup;
           b.chain = a === 'dash' && p2 ? D.dash.chainPhase2 - 1 : 0;
           b.volleys = a === 'fan' && p2 ? D.fan.volleysPhase2 - 1 : 0;
           bossWindup(s, b, a, w);
@@ -938,13 +1178,14 @@
         const bx = b.x, by = b.y;
         pushOutOfObstacles(b, s.zone);
         const stuck = Math.abs(b.x - bx) + Math.abs(b.y - by) > step * 0.6;
+        if (!b.dashHit && h.dodgeI > 0 && Math.hypot(h.x - b.x, h.y - b.y) < b.r + h.r + 6 + C.hero.defense.dodge.nearMiss) dodged(s, { kind: 'boss', b, attack: 'dash' });
         if (!b.dashHit && Math.hypot(h.x - b.x, h.y - b.y) < b.r + h.r + 6) {
-          if (hurtHero(s, D.dash.damage, b.x - b.aimX * 20, b.y - b.aimY * 20, C.hero.knockback * 1.6)) b.dashHit = true;
+          if (hurtHero(s, D.dash.damage, b.x - b.aimX * 20, b.y - b.aimY * 20, C.hero.knockback * 1.6, { kind: 'boss', b, attack: 'dash' })) b.dashHit = true;
         }
         if (b.dashLeft <= 0 || stuck) {
           if (stuck) s.events.push({ type: 'bossCrash', x: b.x + b.aimX * b.r, y: b.y + b.aimY * b.r });
           if (b.chain > 0) { b.chain--; bossWindup(s, b, 'dash', D.dash.chainWindup); }
-          else { b.state = 'recover'; b.t = b.tMax = 0.55; }
+          else { b.state = 'recover'; b.t = b.tMax = 0.9; }
         }
         break;
       }
@@ -970,7 +1211,7 @@
     // contatto (non durante l'entrata in scena e la morte)
     if ((b.state === 'chase' || b.state === 'windup' || b.state === 'recover') && b.contactCd <= 0 &&
         Math.hypot(h.x - b.x, h.y - b.y) < b.r + h.r + 2) {
-      if (hurtHero(s, D.contactDamage, b.x, b.y)) b.contactCd = D.contactCooldown;
+      if (hurtHero(s, D.contactDamage, b.x, b.y, undefined, { kind: 'contact', b })) b.contactCd = D.contactCooldown;
     }
     // l'eroe non passa attraverso il boss
     const ex = h.x - b.x, ey = h.y - b.y, ed = Math.hypot(ex, ey), min = b.r + h.r;
@@ -982,12 +1223,17 @@
     const ox = b.x + b.facing * 14, oy = b.y - 50;
     switch (b.attack) {
       case 'slash': {
-        const S = D.slash, h = s.hero;
+        const big = b.bigSlash, S = big ? D.slash.big : D.slash, h = s.hero;
         const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
-        if (d - h.r <= S.range && (dx * b.aimX + dy * b.aimY) / d >= Math.cos(S.halfArc))
-          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * 1.4);
-        b.slashCd = S.cooldown;
-        s.events.push({ type: 'bossCast', attack: 'slash', x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+        if (h.dodgeI > 0 && d - h.r <= S.range + C.hero.defense.dodge.nearMiss) dodged(s, { kind: 'boss', b, attack: 'slash' });
+        else if (d - h.r <= S.range && (dx * b.aimX + dy * b.aimY) / d >= Math.cos(S.halfArc))
+          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * (big ? 1.8 : 1.4), { kind: 'boss', b, attack: 'slash' });
+        b.slashCd = D.slash.cooldown;
+        s.events.push({ type: 'bossCast', attack: 'slash', big, x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+        b.bigSlash = false;
+        if (b.state === 'stagger') break;          // parato: niente secondo fendente
+        // infuriato: dopo una breve pausa carica un secondo fendente più grande
+        if (p2 && !big && D.slash.big) { b.bigSlash = true; bossWindup(s, b, 'slash', D.slash.big.windup); return; }
         break;
       }
       case 'dash':
@@ -1007,6 +1253,12 @@
         s.events.push({ type: 'bossCast', attack: 'nova', x: b.x, y: b.y - 40 });
         break;
       }
+      case 'burst': {
+        const B = D.burst, h = s.hero;
+        if (Math.hypot(h.x - b.x, h.y - b.y) - h.r <= B.radius) hurtHero(s, B.damage, b.x, b.y, C.hero.knockback * B.knockback, { kind: 'boss', b, attack: 'burst' });
+        s.events.push({ type: 'bossCast', attack: 'burst', x: b.x, y: b.y, r: B.radius, big: p2 });
+        break;
+      }
       case 'summon': {
         const M = D.summon, n = p2 ? M.countPhase2 : M.count;
         const hpMult = waveParams(Math.max(1, s.wave), s.zone.def).hpMult;
@@ -1021,7 +1273,9 @@
         break;
       }
     }
-    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : 0.6;
+    if (b.state === 'stagger') return;            // fendente parato: barcolla invece di recuperare
+    // dopo ogni attacco resta fermo un attimo: è la finestra per colpirlo
+    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : b.attack === 'burst' ? 1.0 : 0.85;
   }
 
   function bossDefeated(s, b) {
@@ -1109,22 +1363,26 @@
       // troppe gemme a terra: la più vecchia assorbe la nuova
       const g = s.gems[(s.rng() * s.gems.length) | 0];
       g.v += v;
-      return;
+      return null;
     }
-    s.gems.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
+    const g = { x, y, v, pull: false, vx: 0, vy: 0, age: 0 };
+    s.gems.push(g);
+    return g;
   }
 
   function dropCoin(s, x, y, v) {
     if (s.coinDrops.length >= C.coins.maxOnGround) {
       s.coinDrops[(s.rng() * s.coinDrops.length) | 0].v += v;
-      return;
+      return null;
     }
-    s.coinDrops.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
+    const c = { x, y, v, pull: false, vx: 0, vy: 0, age: 0 };
+    s.coinDrops.push(c);
+    return c;
   }
 
   function updatePickups(s, dt) {
     attract(s, s.gems, dt, (g) => {
-      gainXp(s, g.v * (1 + (s.perks.xp || 0)));
+      gainXp(s, g.v * s.hero.st.xpMult);
       s.events.push({ type: 'xp', x: g.x, y: g.y, v: g.v });
     });
     attract(s, s.coinDrops, dt, (c) => {
@@ -1140,6 +1398,14 @@
     for (let i = list.length - 1; i >= 0; i--) {
       const g = list[i];
       g.age += dt;
+      if (g.fly > 0) {
+        // appena uscita da una cassa: vola e atterra prima di farsi attirare
+        g.fly -= dt;
+        g.x += g.vx * dt; g.y += g.vy * dt;
+        const f = Math.exp(-3 * dt); g.vx *= f; g.vy *= f;
+        if (g.fly <= 0) { g.vx = g.vy = 0; pushOutOfObstacles({ x: g.x, y: g.y, r: 4 }, s.zone); }
+        continue;
+      }
       const dx = h.x - g.x, dy = h.y - 10 - g.y;
       const d = Math.hypot(dx, dy) || 1;
       if (!g.pull && d < mag) g.pull = true;
@@ -1242,5 +1508,5 @@
     return s.mode === 'dead' && s.deadTime >= C.restartDelay;
   }
 
-  RG.sim = { newGame, heroStats, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32, enterZone };
+  RG.sim = { newGame, heroStats, dropGem, dropCoin, breathPush, pointBlocked, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32, enterZone };
 })(window.RG);

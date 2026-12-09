@@ -6,6 +6,8 @@ const pctOf = (v) => Math.round(v * 100);   // 0.15 → 15 (per i testi)
 
 RG.CONFIG = {
   world: { w: 2400, h: 2400 },
+  // Effetti: flash = lampo e linee di velocità del colpo finale (false per toglierli)
+  effects: { flash: true },
 
   hero: {
     name: 'Julius GoldSun',
@@ -23,6 +25,49 @@ RG.CONFIG = {
       knockback: 170,
       hitstop: 0.03,         // pausa d'impatto quando il pugno va a segno (s)
       hitstopEvery: 0.4,     // al massimo una pausa ogni 0,4 s, per non rallentare le raffiche
+      // Combo: ogni `every` pugni di fila parte il colpo finale, più forte e
+      // più scenico (onda solare, lampo, scossa). Si azzera se smetti di colpire.
+      finisher: {
+        every: 3,
+        damageMult: 1.6,
+        knockbackMult: 2.2,
+        rangeMult: 1.15,
+        hitstop: 0.075,       // pausa d'impatto del colpo finale (sempre, se va a segno)
+        comboWindow: 0.45,    // secondi senza pugni dopo cui la combo ricomincia
+      },
+    },
+    // Difesa (barra spaziatrice, K, Maiusc o tasto destro; pulsante sul telefono).
+    // In movimento: SCATTO nella direzione in cui vai. Da fermo: PARATA del solstizio.
+    // Le due mosse condividono la ricarica.
+    defense: {
+      cooldown: 1.2,           // secondi tra una difesa e l'altra (dall'inizio della mossa)
+      buffer: 0.12,            // se premi un attimo prima che sia pronta, parte appena può
+      dodge: {
+        speed: 540,            // px/s: in 0,2 s fa ~110 px, quasi un corpo e mezzo di nemico
+        time: 0.2,             // durata del movimento
+        iframes: 0.28,         // invulnerabile per 0,28 s (un po' più dello scatto: perdona l'arrivo)
+        // Schivata perfetta: se un ATTACCO (artigliata, morso, coltello, colpo del
+        // boss) ti avrebbe preso durante lo scatto, il mondo rallenta e tu no.
+        perfectSlow: 0.5,      // secondi (veri) di rallentatore
+        slowFactor: 0.3,       // il mondo va al 30% della velocità
+        perfectCooldown: 0.4,  // e la ricarica scende a 0,4 s: puoi subito rispondere
+        nearMiss: 36,          // vale anche se l'attacco ti manca di poco (px): scattare via all'ultimo conta
+      },
+      parry: {
+        stance: 0.42,          // quanto dura la guardia (Julius resta fermo)
+        window: 0.2,           // i primi 0,2 s sono la parata perfetta
+        guard: 0.5,            // colpito dopo la finestra: blocchi il 50% del danno
+        stun: 1.4,             // nemico parato: stordito per 1,4 s
+        bossStun: 0.9,         // boss parato (fendente o scatto): barcolla per 0,9 s
+        push: 160,             // spinta che ricevono i nemici vicini all'onda della parata
+        pushRadius: 70,
+        hitstop: 0.12,         // pausa d'impatto della parata riuscita
+        reflectMult: 1.6,      // i coltelli e i dardi parati tornano indietro più veloci…
+        reflectDamage: 2,      // …e fanno il doppio del danno ai nemici
+        counterTime: 1.0,      // dopo una parata hai 1 s per il CONTRATTACCO:
+        counterMult: 2.5,      // il pugno successivo è un colpo finale ×2,5
+        successCooldown: 0.3,  // parata riuscita: ricarica a 0,3 s (puoi parare anche il colpo dopo)
+      },
     },
   },
 
@@ -33,8 +78,23 @@ RG.CONFIG = {
       radius: 13,
       speed: 92,
       hp: 36,
-      contactDamage: 12,
+      contactDamage: 0,        // non fa danno toccandoti: attacca con gli artigli
       contactCooldown: 0.8,
+      // Attacco corpo a corpo (anche zombie e mastino): si ferma e si carica
+      // (preavviso), poi colpisce scattando in avanti, poi recupera. Il colpo
+      // va a segno una volta sola, se l'eroe è nel ventaglio davanti durante lo scatto.
+      // Vampiro: artigliata (occhi e mano rossi, fendente a ventaglio).
+      melee: {
+        trigger: 58,           // distanza dall'eroe a cui inizia l'attacco
+        reach: 54,             // portata del fendente dal centro del vampiro
+        halfArc: 1.0,          // mezzo angolo del ventaglio (radianti)
+        windup: 0.42,
+        strike: 0.12,
+        recover: 0.42,
+        cooldown: 1.1,
+        lunge: 260,            // velocità del balzo durante il colpo (px/s)
+        damage: 12,
+      },
       xp: 2,
       coin: { chance: 0.35, value: 1 },  // probabilità di lasciare una moneta e quanto vale
     },
@@ -43,8 +103,11 @@ RG.CONFIG = {
       radius: 14,
       speed: 52,
       hp: 70,
-      contactDamage: 10,
+      contactDamage: 0,        // non fa danno toccandoti: afferra a due mani
       contactCooldown: 1.0,
+      rise: 0.9,               // secondi per uscire dal terreno quando compare (non si muove)
+      // Afferrata: alza le due braccia (preavviso lungo) e le cala davanti a sé.
+      melee: { trigger: 52, reach: 50, halfArc: 1.1, windup: 0.6, strike: 0.16, recover: 0.6, cooldown: 1.5, lunge: 90, damage: 14 },
       xp: 3,
       coin: { chance: 0.5, value: 2 },  // probabilità di lasciare una moneta e quanto vale
     },
@@ -64,8 +127,10 @@ RG.CONFIG = {
       radius: 12,
       speed: 172,
       hp: 22,
-      contactDamage: 8,
+      contactDamage: 0,        // non fa danno toccandoti: morde saltando
       contactCooldown: 0.6,
+      // Balzo col morso: si abbassa ringhiando, poi salta in avanti a fauci aperte.
+      melee: { trigger: 120, reach: 34, halfArc: 1.2, windup: 0.38, strike: 0.26, recover: 0.42, cooldown: 1.2, lunge: 430, damage: 9 },
       xp: 2,
       coin: { chance: 0.25, value: 1 },
     },
@@ -138,6 +203,7 @@ RG.CONFIG = {
     { id: 'magnet', icon: '✦', name: "Richiamo dell'alba", max: 4, per: 0.4,  desc: (v) => `+${Math.round(v * 100)}% raggio di raccolta` },
     { id: 'regen',  icon: '☀', name: 'Respiro profondo',  max: 4, per: 0.6,  desc: (v) => `Recuperi ${String(v).replace('.', ',')} salute al secondo` },
     { id: 'armor',  icon: '🛡', name: 'Pelle temprata',    max: 4, per: 0.1,  desc: (v) => `-${Math.round(v * 100)}% danni subiti` },
+    { id: 'xp',     icon: '📜', name: 'Sete di sapere',    max: 4, per: 0.15, desc: (v) => `Esperienza raccolta ×${(1 + v).toFixed(2).replace(/0$/, '').replace('.', ',')}` },
   ],
   // Se tutti i potenziamenti sono al massimo si offre questa.
   fallbackUpgrade: { id: 'heal', icon: '🍷', name: 'Tè caldo', max: Infinity, per: 0.4, desc: () => 'Recuperi il 40% della salute' },
@@ -182,24 +248,28 @@ RG.CONFIG = {
       name: 'Lord Silas Thorne',
       title: "Il Barone dell'Abbazia",
       radius: 22,
-      hp: 3600,
+      hp: 2200,
       speed: 78, speedPhase2: 96,
-      contactDamage: 16, contactCooldown: 1.0,
+      contactDamage: 8, contactCooldown: 1.2,
       knockbackTaken: 0.08,          // quanto lo spostano i pugni (1 = come un vampiro)
       intro: 2.2,                    // entrata in scena, invulnerabile
       phase2At: 0.5,                 // sotto metà salute si infuria
       rage: 1.4,                     // pausa invulnerabile del cambio di fase
-      gap: [1.3, 2.0], gapPhase2: [0.8, 1.3],   // inseguimento tra un attacco e l'altro
+      gap: [1.8, 2.6], gapPhase2: [1.2, 1.8],   // inseguimento tra un attacco e l'altro
       // Scatto d'ombra: una linea rossa a terra mostra dove passerà
-      dash: { windup: 0.8, windupPhase2: 0.6, chainWindup: 0.42, speed: 760, length: 420, damage: 20, chainPhase2: 2 },
+      dash: { windup: 0.95, windupPhase2: 0.75, chainWindup: 0.55, speed: 700, length: 400, damage: 14, chainPhase2: 2 },
       // Ventaglio di coltelli: lanciati a ventaglio verso l'eroe
-      fan: { windup: 0.65, count: 5, countPhase2: 7, spread: 0.9, speed: 230, damage: 10, radius: 7, volleysPhase2: 2 },
+      fan: { windup: 0.8, count: 5, countPhase2: 7, spread: 0.9, speed: 210, damage: 7, radius: 7, volleysPhase2: 2 },
       // Evocazione: apre un portale e ne escono zombie
-      summon: { windup: 0.85, type: 'zombie', count: 4, countPhase2: 6, cooldown: 12 },
+      summon: { windup: 0.95, type: 'zombie', count: 3, countPhase2: 5, cooldown: 14 },
       // Pugno con fendente: se l'eroe è vicino, un arco rosso a terra mostra dove colpirà
-      slash: { windup: 0.6, windupPhase2: 0.45, trigger: 120, range: 115, halfArc: 1.15, damage: 18, cooldown: 2.5 },
+      slash: { windup: 0.75, windupPhase2: 0.6, trigger: 110, range: 110, halfArc: 1.05, damage: 12, cooldown: 4,
+              // fase 2: dopo il primo fendente ne carica un secondo, piu' grande
+              big: { windup: 0.7, range: 165, halfArc: 1.4, damage: 15 } },
+      // Esplosione di sangue: un cerchio a terra si riempie, poi scoppia tutto intorno al boss
+      burst: { windup: 1.3, windupPhase2: 1.05, radius: 140, damage: 15, knockback: 1.8 },
       // Corona di sangue (solo fase 2): cerchio a terra, poi un anello di dardi
-      nova: { windup: 1.0, count: 18, speed: 165, damage: 10, radius: 7 },
+      nova: { windup: 1.1, count: 14, speed: 150, damage: 7, radius: 7 },
       drop: { gems: 14, gemValue: 6, coins: 12, coinValue: 4, heal: 0.3 },
     },
   },
@@ -233,8 +303,60 @@ RG.CONFIG = {
     ],
   },
 
+  // Casse: compaiono a caso attorno all'eroe (mai durante il boss) e si aprono
+  // a pugni o toccandole. Dentro: monete, esperienza o un potenziamento di
+  // statistica per tutta la partita (oltre i massimi del level up).
+  chests: {
+    first: 40,                 // secondi prima della prima cassa
+    every: [50, 80],           // poi una ogni 50-80 s (a caso)
+    maxAlive: 2,               // casse chiuse sulla mappa allo stesso tempo
+    distMin: 240, distMax: 400, // distanza dall'eroe: al bordo dello schermo o poco fuori
+    radius: 16,
+    fade: 1.6,                 // secondi in cui la cassa aperta resta a terra
+    loot: {
+      stat: 0.15,              // probabilità base del potenziamento…
+      statPity: 0.08,          // …+8% per ogni cassa aperta di fila senza…
+      statMax: 0.6,            // …fino al 60%
+      coins: 55, xp: 45,       // altrimenti: monete o esperienza, con questi pesi
+    },
+    // monete: (base + perWave × ondata) ± spread, in 4-10 monete che saltano fuori
+    coins: { base: 6, perWave: 1, spread: 0.2 },
+    // esperienza: questa frazione di quanto serve per il livello successivo
+    xp: { frac: 0.6 },
+    // Potenziamenti (uno a caso). Circa metà di un livello dello stesso
+    // potenziamento del level up, ma senza tetto: si sommano a tutto.
+    stats: [
+      { id: 'damage', value: 0.1 },    // +10% danno dei pugni
+      { id: 'rate',   value: 0.08 },   // +8% velocità dei pugni
+      { id: 'reach',  value: 0.1 },    // +10% portata
+      { id: 'speed',  value: 0.06 },   // +6% velocità di movimento
+      { id: 'hp',     value: 15 },     // +15 salute massima (e la recuperi)
+      { id: 'magnet', value: 0.25 },   // +25% raggio di raccolta
+      { id: 'regen',  value: 0.3 },    // +0,3 salute al secondo
+      { id: 'armor',  value: 0.05 },   // -5% danni subiti (in tutto al massimo -75%)
+      { id: 'xp',     value: 0.2 },    // esperienza raccolta ×1,2 (si somma agli altri bonus)
+    ],
+    rare: { chance: 0.2, mult: 2 },    // "Benedizione dell'alba": valore doppio
+    // animazione del potenziamento (tempo fermo): la luce entra in Julius
+    // ad absorbAt, il gioco riparte a life con un'onda che respinge i nemici
+    reward: { life: 3.2, absorbAt: 2.45, push: 200 },
+  },
+
   reviveHp: 0.5,              // la rinascita riporta a questa frazione della salute
   restartDelay: 1.3,          // secondi prima di poter ripartire dopo la morte
   levelUpDelay: 0.35,         // secondi prima che la scelta del level up accetti input
+  // Audio (js/audio.js). Musica ed effetti sono generati dal gioco; per usare
+  // un tuo file al posto di uno generato, mettilo in assets/audio/ e scrivilo qui.
+  // Nomi dei brani: musica.title (menu), musica.borgo (zona 1), musica.boss,
+  // musica.magione (zona 2). Effetti: vedi l'elenco nel README.
+  audio: {
+    style: 'sigla',           // 'sigla' = rock da sigla anime, 'gotico' = organo e clavicembalo
+    music: 0.75,              // volume iniziale della musica (0-1), poi si cambia dal menu (passi del 25%)
+    sfx: 0.75,                // volume iniziale degli effetti
+    files: {
+      // 'musica.boss': 'assets/audio/boss.mp3',
+      // 'effetto.pugno': 'assets/audio/pugno.wav',
+    },
+  },
   testButtons: true,          // pulsanti "Prova boss" e "Zona 2" nel menu principale (solo per i test)
 };

@@ -26,7 +26,7 @@
         const im = new Image();
         const file = `${def.path}${name}_${i}.png`;
         im.onload = () => {
-          set.frames[name][i] = { img: tinted(im), flash: tinted(im, '#fff6e0'), ghost: tinted(im, '#f2c14e') };
+          set.frames[name][i] = { img: tinted(im), flash: tinted(im, '#fff6e0'), ghost: tinted(im, '#f2c14e'), red: tinted(im, '#ff3048') };
           if (--left === 0) set.ready = set.missing.length === 0;
         };
         im.onerror = () => {
