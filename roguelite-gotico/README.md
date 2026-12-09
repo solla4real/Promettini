@@ -30,6 +30,7 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
   - **Ventaglio di coltelli**: alza la mano, linee tratteggiate mostrano le traiettorie, poi lancia 5 coltelli.
   - **Evocazione**: apre un portale viola davanti a sé da cui escono 4 zombie (6 in seconda fase), al massimo ogni 12 s.
   - **Esplosione di sangue**: gli occhi gli si accendono di rosso e un cerchio a terra (150 px) si riempie dal centro; poi scoppia tutto intorno a lui (22 danni e una forte spinta). Si evita uscendo dal cerchio.
+  - **In seconda fase**: dopo il fendente, una breve pausa (0,7 s con il suo spicchio rosso, più largo) e poi un secondo fendente più grande (raggio 165, 15 danni). L'esplosione di sangue diventa più scenica: il mondo si scurisce, il sangue viene risucchiato verso il boss, a terra girano rune e si aprono crepe; allo scoppio un lampo, tre onde, colonne di sangue e un cratere che brucia. Danni e raggio restano gli stessi.
   - **Corona di sangue** (solo seconda fase): un cerchio rosso si allarga a terra, poi un anello di 18 dardi.
 - Sotto metà salute **si infuria**: urla respingendo l'eroe, scatta due volte di fila, lancia due ventagli da 7 dardi e aggiunge la corona. Durante l'entrata in scena e l'urlo è invulnerabile (i pugni fanno "—").
 - Sconfitto, lascia gemme e monete, cura il 30% della salute e apre un **passaggio di luce**: entrandoci si passa alla **zona 2, La Magione**, con livelli, potenziamenti e salute che restano. Le gemme rimaste a terra vengono raccolte.

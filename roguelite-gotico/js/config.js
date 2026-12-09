@@ -197,7 +197,9 @@ RG.CONFIG = {
       // Evocazione: apre un portale e ne escono zombie
       summon: { windup: 0.95, type: 'zombie', count: 3, countPhase2: 5, cooldown: 14 },
       // Pugno con fendente: se l'eroe è vicino, un arco rosso a terra mostra dove colpirà
-      slash: { windup: 0.75, windupPhase2: 0.6, trigger: 110, range: 110, halfArc: 1.05, damage: 12, cooldown: 4 },
+      slash: { windup: 0.75, windupPhase2: 0.6, trigger: 110, range: 110, halfArc: 1.05, damage: 12, cooldown: 4,
+              // fase 2: dopo il primo fendente ne carica un secondo, piu' grande
+              big: { windup: 0.7, range: 165, halfArc: 1.4, damage: 15 } },
       // Esplosione di sangue: un cerchio a terra si riempie, poi scoppia tutto intorno al boss
       burst: { windup: 1.3, windupPhase2: 1.05, radius: 140, damage: 15, knockback: 1.8 },
       // Corona di sangue (solo fase 2): cerchio a terra, poi un anello di dardi

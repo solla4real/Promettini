@@ -867,7 +867,7 @@
     const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
     b.aimX = dx / d; b.aimY = dy / d;
     if (attack === 'dash') b.dashLen = D.dash.length;
-    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y });
+    s.events.push({ type: 'bossWindup', attack, x: b.x, y: b.y, big: attack === 'slash' ? !!b.bigSlash : b.phase === 2 });
   }
 
   function updateBoss(s, dt) {
@@ -912,6 +912,7 @@
         // eroe a portata: pugno con fendente, prima degli altri attacchi
         if (dist < D.slash.trigger && b.slashCd <= 0 && b.t < (p2 ? 0.9 : 1.4)) {
           b.chain = 0; b.volleys = 0;
+          b.bigSlash = false;
           bossWindup(s, b, 'slash', p2 ? D.slash.windupPhase2 : D.slash.windup);
           break;
         }
@@ -982,12 +983,15 @@
     const ox = b.x + b.facing * 14, oy = b.y - 50;
     switch (b.attack) {
       case 'slash': {
-        const S = D.slash, h = s.hero;
+        const big = b.bigSlash, S = big ? D.slash.big : D.slash, h = s.hero;
         const dx = h.x - b.x, dy = h.y - b.y, d = Math.hypot(dx, dy) || 1;
         if (d - h.r <= S.range && (dx * b.aimX + dy * b.aimY) / d >= Math.cos(S.halfArc))
-          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * 1.4);
-        b.slashCd = S.cooldown;
-        s.events.push({ type: 'bossCast', attack: 'slash', x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+          hurtHero(s, S.damage, b.x, b.y, C.hero.knockback * (big ? 1.8 : 1.4));
+        b.slashCd = D.slash.cooldown;
+        s.events.push({ type: 'bossCast', attack: 'slash', big, x: b.x + b.aimX * 50, y: b.y - 40 + b.aimY * 30, ax: b.aimX, ay: b.aimY });
+        b.bigSlash = false;
+        // infuriato: dopo una breve pausa carica un secondo fendente più grande
+        if (p2 && !big && D.slash.big) { b.bigSlash = true; bossWindup(s, b, 'slash', D.slash.big.windup); return; }
         break;
       }
       case 'dash':
@@ -1010,7 +1014,7 @@
       case 'burst': {
         const B = D.burst, h = s.hero;
         if (Math.hypot(h.x - b.x, h.y - b.y) - h.r <= B.radius) hurtHero(s, B.damage, b.x, b.y, C.hero.knockback * B.knockback);
-        s.events.push({ type: 'bossCast', attack: 'burst', x: b.x, y: b.y, r: B.radius });
+        s.events.push({ type: 'bossCast', attack: 'burst', x: b.x, y: b.y, r: B.radius, big: p2 });
         break;
       }
       case 'summon': {
