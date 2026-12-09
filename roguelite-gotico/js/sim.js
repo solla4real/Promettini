@@ -944,7 +944,7 @@
         if (b.dashLeft <= 0 || stuck) {
           if (stuck) s.events.push({ type: 'bossCrash', x: b.x + b.aimX * b.r, y: b.y + b.aimY * b.r });
           if (b.chain > 0) { b.chain--; bossWindup(s, b, 'dash', D.dash.chainWindup); }
-          else { b.state = 'recover'; b.t = b.tMax = 0.55; }
+          else { b.state = 'recover'; b.t = b.tMax = 0.9; }
         }
         break;
       }
@@ -1027,7 +1027,8 @@
         break;
       }
     }
-    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : b.attack === 'burst' ? 0.75 : 0.6;
+    // dopo ogni attacco resta fermo un attimo: è la finestra per colpirlo
+    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : b.attack === 'burst' ? 1.0 : 0.85;
   }
 
   function bossDefeated(s, b) {

@@ -46,6 +46,10 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 - Un PNG per fotogramma in `assets/sprites/baron/` (`<mossa>_<n>.png`, 288×208, piedi al pixel 144,196, guarda a destra), più `knife.png` per i coltelli. Configurazione in `js/animations.js` (voce `baron`, con la sua `scale`). Gli script per rifarli da un foglio nuovo sono in `tools/boss/`.
 - Mosse collegate agli attacchi: fermo (4, guardia con respiro), camminata (8), pugno → fendente (8, impatto al 2), lancio → coltelli (8, impatto al 4), scatto (3) che finisce con montante e atterraggio, pugni carichi ed esplosione → corona di sangue (5, impatto al 2), evocazione → zombie ed entrata in scena (3), esplosione ad area (8, impatto al 5), che serve anche per l'urlo della seconda fase. Se manca un PNG il gioco usa il boss disegnato dal codice.
 
+### Boss più facile (9 dicembre)
+
+andrea non riusciva a batterlo, quindi è stato reso più abbordabile: salute 3600 → 2200, contatto 16 → 8, scatto 20 → 14, coltelli 10 → 7, fendente 18 → 12 (ogni 4 s invece di 2,5), esplosione 22 → 15 (raggio 140), corona 18 dardi da 10 → 14 da 7, evocazione 4/6 → 3/5 zombie. Preavvisi più lunghi (+0,15–0,25 s), più pausa tra un attacco e l'altro (1,8–2,6 s; 1,2–1,8 in seconda fase) e dopo ogni attacco resta fermo 0,85 s (1 s dopo l'esplosione, 0,9 dopo lo scatto): è il momento per colpirlo. Con un bot che schiva i preavvisi e colpisce nelle pause, il boss cade in 5 partite su 8 in circa 80–150 s. Le tabelle qui sotto hanno ancora i valori di prima.
+
 ### Numeri del boss proposti (in `js/config.js`, `bosses.baron`)
 
 | Voce | Valore | Perché |
