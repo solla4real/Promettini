@@ -119,3 +119,11 @@ Pixel art a risoluzione doppia: 1 pixel = 0,75 pixel del mondo, circa 760 pixel 
 - Tutti: preavviso con il lampo rosso sulla testa e un velo rosso appena prima del colpo; colpiti si schiacciano e tremano; sconfitti cadono e si sbriciolano. Il colpo finale della combo interrompe le cariche (anche il lancio del maggiordomo).
 - Attacchi corpo a corpo in `js/config.js` alla voce `melee` di ogni nemico (prima era `claw` per il vampiro).
 - Generatori: `tools/vampiro.js` e `tools/nemici.js`; `tools/genera-nemici.html` mostra tutti i fotogrammi e li scarica.
+
+## Casse casuali
+
+- Ogni 50-80 secondi (la prima dopo 40 s) compare una **cassa** al bordo dello schermo, con una freccia dorata che indica dov'è quando è fuori vista. Al massimo 2 chiuse sulla mappa, mai durante il boss. Si apre **a pugni o toccandola**.
+- Dentro: **monete** (6 + 1 per ondata, ±20%, che saltano fuori ad arco), **esperienza** (60% di quanto serve per il livello successivo) oppure un **potenziamento di statistica** per tutta la partita, che si somma a tutto e non ha tetto: +10% danno, +8% velocità dei pugni, +10% portata, +6% velocità, +15 salute, +25% raccolta, +0,3 salute/s o -5% danni subiti (armatura totale al massimo 75%). Una volta su 5 è una **Benedizione dell'alba** con valore doppio.
+- Probabilità: potenziamento 15%, +8% per ogni cassa aperta di fila senza (fino al 60%); altrimenti monete 55% / esperienza 45%.
+- Potenziamento: il tempo si ferma, la cassa trema e perde luce, si spalanca con una colonna di luce e raggi di sole, ne esce un sole d'oro che vola in Julius, e la statistica compare a grandi lettere. Alla ripresa un'onda respinge i nemici vicini.
+- Logica e disegno della cassa in `js/chests.js`, numeri in `js/config.js` (`chests`). Prova rapida: pulsante "Prova casse" nel menu (o `index.html#casse`): una cassa ogni 6 s, a turno monete, esperienza e potenziamento.
