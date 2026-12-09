@@ -65,6 +65,10 @@
     let impact = null;              // lampo del colpo finale { x, y, t, life } (coordinate del mondo)
     const combo = { n: 0, t: 9 };   // contatore dei colpi a segno di fila
     let lastFin = false;            // il pugno in corso è il colpo finale della combo
+    // casse (js/chests.js): fotogrammi e stato dell'animazione del potenziamento
+    const chestArt = RG.buildChestSprites();
+    const RW = { burst: 0.7, rise: 1.3, fly: 1.95 };   // tempi dell'animazione (absorbAt e life nel config)
+    let rwFx = null;                                    // { ref, burst, gogo } per l'animazione in corso
     const knifeImg = new Image();
     knifeImg.src = BDEF.path + 'knife.png';
     let heroRef = null;            // l'eroe della partita in corso, per gli eventi dell'animazione
@@ -194,6 +198,24 @@
           case 'coin':
             for (let i = 0; i < 4; i++) particles.push(spark(ev.x, ev.y, i % 2 ? COL.gold : '#fff6c8'));
             break;
+          case 'chestSpawn':
+            for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y - 16, i % 2 ? COL.gold : '#fff6c8'));
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y, r: 60, t: 0, life: 0.6 });
+            break;
+          case 'chestOpen':
+            if (ev.loot === 'stat') break;              // la cassa del potenziamento si apre nell'animazione
+            chestBurst(ev.x, ev.y, false);
+            texts.push({ x: ev.x, y: ev.y - 52, text: ev.loot === 'coins' ? `+${ev.amount} monete` : `+${ev.amount} esperienza`,
+              color: ev.loot === 'coins' ? COL.gold : '#9ff0ff', t: 0, life: 1.3, big: true });
+            break;
+          case 'chestBoost':
+            // la luce entra in Julius
+            particles.push({ kind: 'sunring', x: ev.x, y: ev.y - 46, t: 0, life: 0.4, rot: Math.random() });
+            particles.push({ kind: 'ring', x: ev.x, y: ev.y, r: 170, t: 0, life: 0.7 });
+            for (let i = 0; i < 26; i++) particles.push(spark(ev.x, ev.y - 40, i % 3 ? COL.gold : '#ffffff'));
+            texts.push({ x: ev.x, y: ev.y - 96, text: 'ドン!', color: COL.gold, t: 0, life: 1.0, big: true });
+            shake = Math.max(shake, 5);
+            break;
           case 'revive':
             banner = { text: 'RINASCITA!', sub: 'Il respiro ti rimette in piedi', t: 0, life: 2.4, color: COL.gold };
             for (let i = 0; i < 30; i++) particles.push(spark(ev.x, ev.y - 20, COL.gold));
@@ -286,6 +308,13 @@
         }
       }
       state.events.length = 0;
+    }
+    // La cassa si spalanca: schegge di legno, scintille d'oro, scoppio di luce.
+    function chestBurst(x, y, big) {
+      particles.push({ kind: 'burst', x, y: y - 20, f: 0, t: 0, life: big ? 0.5 : 0.35, rot: Math.random() });
+      for (let i = 0; i < (big ? 30 : 14); i++) particles.push(spark(x, y - 18, i % 3 === 0 ? '#8f5d31' : i % 3 === 1 ? COL.gold : '#fff6c8'));
+      for (let i = 0; i < 4; i++) particles.push(dust(x + (Math.random() - 0.5) * 36, y));
+      shake = Math.max(shake, big ? 7 : 3);
     }
     function spark(x, y, color) {
       const a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 160;
@@ -406,6 +435,7 @@
         if (inView(cx, footY) || (o.shape === 'rect' && o.x < vx1 && o.x + o.w > vx0 && o.y < vy1 && o.y + o.h > vy0))
           list.push({ y: footY, o });
       }
+      for (const c of state.chests) if (inView(c.x, c.y)) list.push({ y: c.y, chest: c });
       for (const e of state.enemies) if (inView(e.x, e.y)) list.push({ y: e.y, e });
       for (const p of particles) if (p.kind === 'corpse') list.push({ y: p.y, corpse: p });
       if (state.boss) list.push({ y: state.boss.y, boss: state.boss });
@@ -416,6 +446,7 @@
         if (it.o) drawObstacle(it.o, it.part);
         else if (it.e) drawEnemy(it.e);
         else if (it.corpse) drawCorpse(it.corpse);
+        else if (it.chest) drawChest(it.chest, state);
         else if (it.boss) drawBoss(it.boss);
         else drawHero(h, state);
       }
@@ -438,7 +469,16 @@
         gr.addColorStop(0, 'rgba(255,214,120,0.45)'); gr.addColorStop(1, 'rgba(255,214,120,0)');
         ctx.fillStyle = gr; ctx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
       }
+      // le casse chiuse brillano un poco, così si vedono anche al buio
+      for (const c of state.chests) {
+        if (c.state !== 'idle' || !inView(c.x, c.y)) continue;
+        const lx = c.x * W2B + ox, ly = (c.y - 16) * W2B + oy, lr = (40 + 6 * Math.sin(clock * 3 + c.x)) * W2B;
+        const gr = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr);
+        gr.addColorStop(0, 'rgba(255,200,90,0.32)'); gr.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.fillStyle = gr; ctx.fillRect(lx - lr, ly - lr, lr * 2, lr * 2);
+      }
       ctx.globalCompositeOperation = 'source-over';
+      if (state.reward) drawRewardWorld(state, ox, oy);
 
       // il mondo piccolo, ingrandito a pixel netti
       ctx = screen;
@@ -453,6 +493,8 @@
       const [tx, ty] = toCss(0, 0);
       ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * tx, dpr * ty);
       drawTexts(dt);
+      if (state.reward) drawRewardScreen(state, toCss);
+      else rwFx = null;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       buttons = [];
@@ -789,13 +831,187 @@
       const k = Math.floor(clock * 3 + g.x * 0.05);
       const fr = set[k % 4 === 0 ? 1 : 0];
       const bob = g.pull ? 0 : (k % 2) * 1.5;
-      drawSprite(fr.img, g.x, g.y, 1, 3 + bob);
+      drawSprite(fr.img, g.x, g.y, 1, 3 + bob + hop(g));
     }
 
     function drawCoin(c) {
       const fr = sprites.coin[Math.floor(clock * 8 + c.x * 0.1) % 4];
       const bob = c.pull ? 0 : (Math.floor(clock * 3 + c.y * 0.05) % 2) * 2;
-      drawSprite(fr.img, c.x, c.y, 1, 2 + bob);
+      drawSprite(fr.img, c.x, c.y, 1, 2 + bob + hop(c));
+    }
+
+    // salto ad arco di monete e gemme appena uscite da una cassa
+    function hop(g) {
+      return g.fly > 0 ? Math.sin(Math.PI * (1 - g.fly / g.flyT)) * 24 : 0;
+    }
+
+    // ---------- casse ----------
+    function drawChest(c, state) {
+      const A = chestArt, R = state.reward;
+      let img = A.closed, jx = 0, lift = 0;
+      if (c.state === 'idle') {
+        const ph = (clock + c.x * 0.013) % 2.6;
+        if (ph < 0.22) { img = A.shine; lift = ph < 0.11 ? 1.5 : 0; }   // ogni tanto salta e brilla: "aprimi"
+      } else if (R && R.x === c.x && R.y === c.y) {
+        // cassa del potenziamento: trema e perde luce, poi si spalanca
+        if (R.t < RW.burst) {
+          img = Math.floor(R.t * 22) % 2 ? A.ajar : A.closed;
+          jx = (Math.floor(R.t * 30) % 2 ? 1 : -1) * RG.SPRITE_SCALE * (1 + R.t * 2);
+        } else img = A.open;
+      } else {
+        img = c.t < 0.8 ? A.open : A.empty;
+        ctx.globalAlpha = Math.max(0, Math.min(1, (RG.CONFIG.chests.fade - c.t) / 0.5));
+      }
+      ctx.save();
+      ctx.translate(Math.round(c.x / 2) * 2, Math.round(c.y / 2) * 2);
+      drawShadow(18, 5);
+      ctx.restore();
+      drawSprite(img, c.x + jx, c.y, 1, lift, A.pivot.x, A.pivot.y);
+      ctx.globalAlpha = 1;
+    }
+
+    const ease = (k) => k <= 0 ? 0 : k >= 1 ? 1 : 1 - Math.pow(1 - k, 3);
+    // posizione (mondo) dell'icona del potenziamento: esce dalla cassa, resta sospesa, vola in Julius
+    function rewardIconPos(state) {
+      const R = state.reward, h = state.hero, T = R.t, A = RG.CONFIG.chests.reward.absorbAt;
+      const top = R.y - 64;
+      if (T < RW.burst) return null;
+      if (T < RW.fly) {
+        const k = ease((T - RW.burst) / (RW.rise - RW.burst));
+        return [R.x, R.y - 20 + (top - R.y + 20) * k + (T > RW.rise ? Math.sin((T - RW.rise) * 7) * 3 : 0), 0.35 + 0.65 * k];
+      }
+      if (T >= A) return null;
+      const k = Math.pow((T - RW.fly) / (A - RW.fly), 2);
+      return [R.x + (h.x - R.x) * k, top + (h.y - 50 - top) * k, 1 - 0.5 * k];
+    }
+
+    // Animazione del potenziamento nel mondo: velo scuro con un cerchio di
+    // luce sulla cassa, poi colonna di luce e raggi di sole che girano.
+    function drawRewardWorld(state, ox, oy) {
+      const R = state.reward, T = R.t, life = RG.CONFIG.chests.reward.life;
+      if (!rwFx || rwFx.ref !== R) rwFx = { ref: R, burst: false, gogo: 0 };
+      const cx = R.x * W2B + ox, cy = (R.y - 18) * W2B + oy;
+      const vk = Math.min(1, T / 0.5) * Math.min(1, (life - T) / 0.5);
+      const v = ctx.createRadialGradient(cx, cy, 30 * W2B, cx, cy, Math.max(low.width, low.height) * 0.7);
+      v.addColorStop(0, 'rgba(8,4,14,0)'); v.addColorStop(1, `rgba(8,4,14,${0.6 * vk})`);
+      ctx.fillStyle = v; ctx.fillRect(0, 0, low.width, low.height);
+      ctx.save();
+      ctx.setTransform(W2B, 0, 0, W2B, ox, oy);
+      ctx.globalCompositeOperation = 'lighter';
+      const x = R.x, y = R.y - 18;
+      if (T < RW.burst) {
+        // luce che filtra dalla fessura, sempre più forte
+        const k = T / RW.burst;
+        for (let i = 0; i < 7; i++) {
+          const a = -Math.PI / 2 + (i - 3) * 0.32 + Math.sin(clock * 9 + i) * 0.05, l = 18 + k * 50 + (i % 2) * 10;
+          ctx.strokeStyle = `rgba(255,214,110,${0.25 + 0.4 * k})`; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + Math.cos(a) * l, y + 4 + Math.sin(a) * l); ctx.stroke();
+        }
+      } else {
+        const A = RG.CONFIG.chests.reward.absorbAt;
+        const open = ease((T - RW.burst) / 0.35), out = T > A ? Math.max(0, 1 - (T - A) / 0.4) : 1;
+        const rare = R.rare;
+        // raggi di sole che girano attorno alla cassa
+        ctx.globalAlpha = 0.5 * open * out;
+        for (let i = 0; i < 12; i++) {
+          const a = clock * 0.8 + i * Math.PI / 6, L = (110 + (i % 2) * 40) * open;
+          ctx.fillStyle = i % 2 ? (rare ? '#ff7a5a' : '#f2a83a') : '#ffd56b';
+          ctx.beginPath(); ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(a - 0.09) * L, y + Math.sin(a - 0.09) * L * 0.8);
+          ctx.lineTo(x + Math.cos(a + 0.09) * L, y + Math.sin(a + 0.09) * L * 0.8);
+          ctx.closePath(); ctx.fill();
+        }
+        // colonna di luce: a pixel, più chiara al centro; si attenua quando esce il sole
+        ctx.globalAlpha = out * (T < RW.rise ? 1 : Math.max(0.3, 1 - (T - RW.rise) / 0.4));
+        const w = 22 * open * (1 + 0.08 * Math.sin(clock * 20)), H = 260 * open;
+        plot(x - w, y - H, x + w, y + 6, (px2, py2) => {
+          const d = Math.abs(px2 - x) / (w || 1), up = (y - py2) / (H || 1);
+          if (d > 1 || up > 1) return null;
+          const fade = 1 - Math.max(0, up);
+          if (d < 0.25) return fade > 0.3 ? '#fffbe8' : '#ffe08a';
+          if (d < 0.6) return fade > 0.5 ? '#ffe08a' : (Math.floor(py2 / 3) % 3 ? '#b07d22' : null);
+          return (Math.floor(py2 / 1.5) + Math.floor(px2 / 1.5)) % 3 === 0 && fade > 0.2 ? (rare ? '#c84a3a' : '#8a6a1e') : null;
+        });
+        ctx.globalAlpha = 1;
+        // scintille che salgono nella colonna
+        if (T < A && Math.random() < 0.6) particles.push({ kind: 'spark', x: x + (Math.random() - 0.5) * w, y: y - Math.random() * 40,
+          vx: (Math.random() - 0.5) * 30, vy: -120 - Math.random() * 120, color: Math.random() < 0.5 ? '#fff6c8' : COL.gold, t: 0, life: 0.6 });
+      }
+      // il potenziamento: un sole d'oro a pixel che esce dalla cassa
+      const pos = rewardIconPos(state);
+      if (pos) {
+        const [qx, qy, sc] = pos, r0 = 14 * sc, rot = clock * 1.5;
+        ctx.globalCompositeOperation = 'source-over';
+        plot(qx - r0 - 14, qy - r0 - 14, qx + r0 + 14, qy + r0 + 14, (x2, y2) => {
+          const dx = x2 - qx, dy = y2 - qy, r = Math.hypot(dx, dy);
+          if (r <= r0) {
+            if (r > r0 - 1.6) return R.rare ? '#c8402a' : '#9a6418';
+            const l = (-dx - dy) / r0;                       // luce dall'alto a sinistra
+            return l > 0.7 ? '#ffffff' : l > 0.1 ? '#fff0b0' : l > -0.6 ? '#ffd56b' : '#e8a030';
+          }
+          const a = Math.atan2(dy, dx) / (Math.PI * 2) * 8 + rot;
+          const fr = Math.abs(a - Math.round(a)), out = r - r0 - 2;
+          if (r < r0 + 1.6) return '#120a16';                // contorno scuro, come gli sprite
+          if (out > 0 && out < 9 * sc + 3 && fr < 0.16 * (1 - out / (9 * sc + 4))) return out < 3 ? '#fff0b0' : (R.rare ? '#ff7a5a' : '#f2a83a');
+          return null;
+        });
+      }
+      ctx.restore();
+      // momenti chiave: lo scoppio della cassa e le scritte minacciose
+      if (!rwFx.burst && T >= RW.burst) {
+        rwFx.burst = true;
+        chestBurst(R.x, R.y, true);
+        particles.push({ kind: 'sunring', x: R.x, y: R.y - 24, t: 0, life: 0.45, rot: Math.random() });
+        impact = { x: R.x, y: R.y - 24, t: 0, life: 0.35 };
+      }
+      if (T < RW.burst && clock - rwFx.gogo > 0.16) {
+        rwFx.gogo = clock;
+        texts.push({ x: R.x + (Math.random() - 0.5) * 90, y: R.y - 40 - Math.random() * 30, text: 'ゴ', color: '#b07cff', t: 0, life: 0.7, big: true });
+      }
+    }
+
+    // Animazione del potenziamento sullo schermo: l'icona che esce e vola,
+    // e la scritta grande con la statistica.
+    function drawRewardScreen(state, toCss) {
+      const R = state.reward, T = R.t, life = RG.CONFIG.chests.reward.life;
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const pos = rewardIconPos(state);
+      if (pos) {
+        const [sx, sy] = toCss(pos[0], pos[1]), sz = Math.round(64 * pos[2]);
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, sz * 1.2);
+        g.addColorStop(0, R.rare ? 'rgba(255,140,100,0.4)' : 'rgba(255,230,150,0.4)'); g.addColorStop(1, 'rgba(255,200,90,0)');
+        ctx.fillStyle = g; ctx.fillRect(sx - sz * 1.2, sy - sz * 1.2, sz * 2.4, sz * 2.4);
+        ctx.globalCompositeOperation = 'source-over';
+        if (T >= RW.fly && Math.random() < 0.8) particles.push(spark(pos[0], pos[1], COL.gold));
+      }
+      // scritta: compare con un colpo, resta, poi svanisce
+      const t0 = RW.burst + 0.15;
+      if (T > t0) {
+        const k = T - t0, a = Math.min(1, k / 0.12) * Math.min(1, (life - T) / 0.45);
+        const pop = k < 0.18 ? 1.5 - k / 0.18 * 0.5 : 1;
+        const by = cssH * (cssW < 560 ? 0.2 : 0.17);
+        ctx.globalAlpha = Math.max(0, a);
+        // fascia scura dietro la scritta, così si legge anche sopra la colonna di luce
+        const bandH = Math.min(150, cssW / 4.2), band = ctx.createLinearGradient(0, by - 30, 0, by - 30 + bandH);
+        band.addColorStop(0, 'rgba(10,5,18,0)'); band.addColorStop(0.25, 'rgba(10,5,18,0.72)');
+        band.addColorStop(0.75, 'rgba(10,5,18,0.72)'); band.addColorStop(1, 'rgba(10,5,18,0)');
+        ctx.fillStyle = band; ctx.fillRect(0, by - 30, cssW, bandH);
+        panelText(R.rare ? "BENEDIZIONE DELL'ALBA!" : 'POTENZIAMENTO!', cssW / 2, by, 'center', Math.min(22, cssW / 20), R.rare ? '#ff9a6a' : '#fff3c4');
+        let big = Math.min(50, cssW / 9);
+        ctx.font = `${Math.round(big * FS)}px ${FONT}`;
+        const name = R.name.toUpperCase(), tw = ctx.measureText(name).width;
+        if (tw > cssW - 24) big *= (cssW - 24) / tw;
+        ctx.save();
+        ctx.translate(cssW / 2, by + big * 0.95);
+        ctx.scale(pop, pop);
+        panelText(name, 0, 0, 'center', big, COL.gold);
+        ctx.restore();
+        panelText(R.desc + (R.rare ? '  (×2)' : ''), cssW / 2, by + big * 0.95 + Math.max(30, big * 0.75), 'center', Math.min(20, cssW / 22), '#ffffff');
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
     }
 
     // Moneta come icona dell'interfaccia, centrata in (x, y), alta circa `size` px.
@@ -1268,6 +1484,7 @@
       const targets = [];
       if (state.boss && state.boss.state !== 'dead') targets.push({ x: state.boss.x, y: state.boss.y - 40, color: '#ff4d66' });
       if (state.exit) targets.push({ x: state.exit.x, y: state.exit.y, color: COL.gold, label: state.exit.next });
+      for (const c of state.chests) if (c.state === 'idle') targets.push({ x: c.x, y: c.y - 16, color: '#e0a040' });
       for (const t of targets) {
         const [sx, sy] = toCss(t.x, t.y);
         const m = 36;
@@ -1469,7 +1686,7 @@
       // pulsanti
       const bw = Math.min(200, (cssW - 48) / 2), bh = 48, gap = 16;
       const tests = RG.CONFIG.testButtons;
-      const by = Math.min(cssH - bh - (tests ? 110 : 46), Math.max(hy + 64, cssH * 0.62));
+      const by = Math.min(cssH - bh - (tests ? 156 : 46), Math.max(hy + 64, cssH * 0.62));
       const bx = (cssW - bw * 2 - gap) / 2;
       button('play', '▶ Gioca', bx, by, bw, bh, { focus, fill: focus === 'play' ? 'rgba(120,80,20,0.95)' : 'rgba(90,60,16,0.92)', border: COL.goldDeep });
       button('shop', 'Bottega', bx + bw + gap, by, bw, bh, { focus });
@@ -1482,6 +1699,7 @@
         const ty2 = by + bh + 46;
         button('test:boss', 'Prova boss', bx, ty2, bw, 40, { focus, size: 15, color: '#ffb0b8', border: '#8e1129' });
         button('test:zona2', 'Zona 2', bx + bw + gap, ty2, bw, 40, { focus, size: 15, color: '#cdb8f0' });
+        button('test:casse', 'Prova casse', bx, ty2 + 48, bw * 2 + gap, 40, { focus, size: 15, color: COL.gold, border: COL.goldDeep });
       }
     }
 

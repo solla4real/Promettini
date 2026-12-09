@@ -296,7 +296,8 @@
     const H = C.hero, A = H.attack, u = s.upg, pk = s.perks;
     const lv = (id) => u[id] || 0;
     const per = (id) => upgradeDef(id).per;
-    const bonus = (id) => lv(id) * per(id) + (pk[id] || 0);
+    const chest = (id) => (s.chestBonus && s.chestBonus[id]) || 0;   // casse (js/chests.js)
+    const bonus = (id) => lv(id) * per(id) + (pk[id] || 0) + chest(id);
     const st = {
       maxHp: H.maxHp + bonus('hp'),
       damage: A.damage * (1 + bonus('damage')),
@@ -304,8 +305,8 @@
       range: A.range * (1 + bonus('reach')),
       speed: H.speed * (1 + bonus('speed')),
       magnet: C.xp.magnet * (1 + bonus('magnet')),
-      regen: lv('regen') * per('regen'),
-      armor: lv('armor') * per('armor'),
+      regen: lv('regen') * per('regen') + chest('regen'),
+      armor: Math.min(0.75, lv('armor') * per('armor') + chest('armor')),
     };
     s.hero.st = st;
     s.hero.maxHp = st.maxHp;
@@ -371,9 +372,10 @@
       kills: 0, damageDealt: 0,
       events: [],                 // effetti per il renderer, svuotati da lui
     };
+    RG.chests.init(s, opts && opts.start === 'casse');   // casse casuali (js/chests.js)
     heroStats(s);
     s.hero.hp = s.hero.maxHp;
-    if (opts && opts.start) {
+    if (opts && (opts.start === 'boss' || opts.start === 'zona2')) {
       // partenza di prova: livelli presi a caso, come dopo 5 minuti di gioco
       for (let i = 0; i < 14; i++) {
         const pool = C.upgrades.filter((u) => (s.upg[u.id] || 0) < u.max);
@@ -405,6 +407,7 @@
     for (const g of s.gems) gainXp(s, g.v * (1 + (s.perks.xp || 0)));
     for (const c of s.coinDrops) s.coins += c.v * (1 + (s.perks.coins || 0));
     s.gems.length = 0; s.coinDrops.length = 0;
+    s.chests.length = 0;
     s.spawnTimer = C.zoneSafeTime;
     s.zoneTime = 0;
     s.events.push({ type: 'zone', index: idx, name: def.name });
@@ -415,6 +418,7 @@
     if (s.mode === 'dead') { s.deadTime += dt; updateEnemiesIdle(s, dt); return; }
     if (s.mode === 'levelup') return;          // tempo fermo finché non si sceglie
     if (s.mode === 'transition') { updateTransition(s, dt); return; }
+    if (s.mode === 'reward') { RG.chests.updateReward(s, dt); return; }   // potenziamento da una cassa: tempo fermo
     if (s.hitstop > 0) { s.hitstop -= dt; return; }
     s.time += dt;
     updateFlow(s, dt);
@@ -424,6 +428,7 @@
     updateEnemies(s, dt);
     updateShots(s, dt);
     updatePickups(s, dt);
+    RG.chests.update(s, dt);
     updateExit(s, dt);
     if (s.hero.hp <= 0 && s.revives > 0) revive(s);
     if (s.hero.hp > 0 && s.pendingLevels > 0 && s.mode === 'playing') openLevelUp(s);
@@ -533,6 +538,7 @@
         hits++;
       }
     }
+    hits += RG.chests.punch(s, range, cosArc);
     // pausa d'impatto: il mondo si ferma un istante quando il pugno va a segno
     if (hits > 0 && fin) { s.hitstop = F.hitstop; s.lastHitstop = s.time; }
     else if (hits > 0 && s.time - (s.lastHitstop || -9) >= A.hitstopEvery) {
@@ -1148,17 +1154,21 @@
       // troppe gemme a terra: la più vecchia assorbe la nuova
       const g = s.gems[(s.rng() * s.gems.length) | 0];
       g.v += v;
-      return;
+      return null;
     }
-    s.gems.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
+    const g = { x, y, v, pull: false, vx: 0, vy: 0, age: 0 };
+    s.gems.push(g);
+    return g;
   }
 
   function dropCoin(s, x, y, v) {
     if (s.coinDrops.length >= C.coins.maxOnGround) {
       s.coinDrops[(s.rng() * s.coinDrops.length) | 0].v += v;
-      return;
+      return null;
     }
-    s.coinDrops.push({ x, y, v, pull: false, vx: 0, vy: 0, age: 0 });
+    const c = { x, y, v, pull: false, vx: 0, vy: 0, age: 0 };
+    s.coinDrops.push(c);
+    return c;
   }
 
   function updatePickups(s, dt) {
@@ -1179,6 +1189,14 @@
     for (let i = list.length - 1; i >= 0; i--) {
       const g = list[i];
       g.age += dt;
+      if (g.fly > 0) {
+        // appena uscita da una cassa: vola e atterra prima di farsi attirare
+        g.fly -= dt;
+        g.x += g.vx * dt; g.y += g.vy * dt;
+        const f = Math.exp(-3 * dt); g.vx *= f; g.vy *= f;
+        if (g.fly <= 0) { g.vx = g.vy = 0; pushOutOfObstacles({ x: g.x, y: g.y, r: 4 }, s.zone); }
+        continue;
+      }
       const dx = h.x - g.x, dy = h.y - 10 - g.y;
       const d = Math.hypot(dx, dy) || 1;
       if (!g.pull && d < mag) g.pull = true;
@@ -1281,5 +1299,5 @@
     return s.mode === 'dead' && s.deadTime >= C.restartDelay;
   }
 
-  RG.sim = { newGame, heroStats, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32, enterZone };
+  RG.sim = { newGame, heroStats, dropGem, dropCoin, breathPush, pointBlocked, step, canRestart, choose, describeChoice, waveParams, xpForLevel, generateZone, mulberry32, enterZone };
 })(window.RG);

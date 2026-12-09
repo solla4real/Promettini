@@ -258,6 +258,44 @@ RG.CONFIG = {
     ],
   },
 
+  // Casse: compaiono a caso attorno all'eroe (mai durante il boss) e si aprono
+  // a pugni o toccandole. Dentro: monete, esperienza o un potenziamento di
+  // statistica per tutta la partita (oltre i massimi del level up).
+  chests: {
+    first: 40,                 // secondi prima della prima cassa
+    every: [50, 80],           // poi una ogni 50-80 s (a caso)
+    maxAlive: 2,               // casse chiuse sulla mappa allo stesso tempo
+    distMin: 240, distMax: 400, // distanza dall'eroe: al bordo dello schermo o poco fuori
+    radius: 16,
+    fade: 1.6,                 // secondi in cui la cassa aperta resta a terra
+    loot: {
+      stat: 0.15,              // probabilità base del potenziamento…
+      statPity: 0.08,          // …+8% per ogni cassa aperta di fila senza…
+      statMax: 0.6,            // …fino al 60%
+      coins: 55, xp: 45,       // altrimenti: monete o esperienza, con questi pesi
+    },
+    // monete: (base + perWave × ondata) ± spread, in 4-10 monete che saltano fuori
+    coins: { base: 6, perWave: 1, spread: 0.2 },
+    // esperienza: questa frazione di quanto serve per il livello successivo
+    xp: { frac: 0.6 },
+    // Potenziamenti (uno a caso). Circa metà di un livello dello stesso
+    // potenziamento del level up, ma senza tetto: si sommano a tutto.
+    stats: [
+      { id: 'damage', value: 0.1 },    // +10% danno dei pugni
+      { id: 'rate',   value: 0.08 },   // +8% velocità dei pugni
+      { id: 'reach',  value: 0.1 },    // +10% portata
+      { id: 'speed',  value: 0.06 },   // +6% velocità di movimento
+      { id: 'hp',     value: 15 },     // +15 salute massima (e la recuperi)
+      { id: 'magnet', value: 0.25 },   // +25% raggio di raccolta
+      { id: 'regen',  value: 0.3 },    // +0,3 salute al secondo
+      { id: 'armor',  value: 0.05 },   // -5% danni subiti (in tutto al massimo -75%)
+    ],
+    rare: { chance: 0.2, mult: 2 },    // "Benedizione dell'alba": valore doppio
+    // animazione del potenziamento (tempo fermo): la luce entra in Julius
+    // ad absorbAt, il gioco riparte a life con un'onda che respinge i nemici
+    reward: { life: 3.2, absorbAt: 2.45, push: 200 },
+  },
+
   reviveHp: 0.5,              // la rinascita riporta a questa frazione della salute
   restartDelay: 1.3,          // secondi prima di poter ripartire dopo la morte
   levelUpDelay: 0.35,         // secondi prima che la scelta del level up accetti input

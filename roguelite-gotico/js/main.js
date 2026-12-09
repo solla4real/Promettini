@@ -25,7 +25,7 @@
 
   // Partenze di prova per i test: index.html#boss (subito prima del boss,
   // con 14 livelli) e index.html#zona2 (direttamente nella Magione).
-  const testStart = { '#boss': 'boss', '#zona2': 'zona2' }[location.hash] || null;
+  const testStart = { '#boss': 'boss', '#zona2': 'zona2', '#casse': 'casse' }[location.hash] || null;
 
   function newRun(start) {
     start = start || testStart;
@@ -55,6 +55,7 @@
     if (id === 'play') { newRun(); return; }
     if (id === 'test:boss') { newRun('boss'); return; }
     if (id === 'test:zona2') { newRun('zona2'); return; }
+    if (id === 'test:casse') { newRun('casse'); return; }
     if (id === 'shop') { openShop(); return; }
     if (id === 'refund') {
       if (RG.meta.spent(meta) === 0) { say('Non c\'è niente da rimborsare'); return; }
@@ -145,7 +146,7 @@
       levelUpOpen = 0;
       acc += dt;
       // il level up ferma il tempo a metà di un passo: i passi restanti si scartano
-      while (acc >= STEP && (state.mode === 'playing' || state.mode === 'transition')) { RG.sim.step(state, cmd, STEP); acc -= STEP; }
+      while (acc >= STEP && (state.mode === 'playing' || state.mode === 'transition' || state.mode === 'reward')) { RG.sim.step(state, cmd, STEP); acc -= STEP; }
     }
     const ui = { screen, selected, focus, meta, msg, refundArmed, lastRun };
     renderer.draw(state, input.view(), ui, dt);
