@@ -1,4 +1,4 @@
-# Alba Cremisi — prototipo (passi 1–4)
+# Alba Cremisi — prototipo (passi 1–4, con audio)
 
 Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
@@ -145,3 +145,20 @@ Un solo tasto, due mosse: **in movimento** Julius scatta nella direzione in cui 
 - Numeri in `js/config.js`, `hero.defense`. Eventi per l'audio: `dodge`, `perfectDodge`, `parryStart`, `parry`, `stun`, `bossStagger` (e `heroHurt` con `guarded`).
 - Fotogrammi in `assets/sprites/julius/`: `dash_0..5` (si abbassa, parte inclinato in avanti, frena), `parry_0..5` (guardia con il disco solare), `parryHit_0..5` (il colpo si infrange, il disco esplode, grido). Sono **provvisori**, ricavati dai fotogrammi esistenti con `tools/julius-difesa.py`: si possono ridisegnare a mano tenendo tela 130×126 e piedi al pixel 51,114.
 
+## Musica ed effetti sonori
+
+Tutto l'audio è **generato dal gioco** con Web Audio (`js/audio.js`): niente file da scaricare, melodie scritte apposta e strumenti sintetizzati. Si accende al primo tocco o tasto (i browser non fanno partire l'audio da soli).
+
+- **Musica**, un brano per momento, con dissolvenza quando si cambia. Lo stile predefinito è quello delle **sigle degli anime d'azione** (`audio.style: 'sigla'` in `js/config.js`): chitarre distorte, basso slap, ottoni, coro, batteria. Melodie e riff sono originali.
+  - Menu, *Alba Cremisi* (la "sigla"): intro con riff di ottoni, strofa funky, ponte che sale, ritornello, stacco e ritornello finale un tono sopra. Circa 50 secondi, poi ricomincia.
+  - Zona 1, *Viaggio bizzarro* (dal testo di andrea: avventura bizzarra, rock orchestrale, basso funky, ottoni jazz, synth misteriosi): parte misteriosa con synth ed eco e archi, cresce, poi esplode nel tema d'avventura (ottoni jazz e slap funky) e in un ritornello alla chitarra con gli archi. L'introduzione suona una volta sola, poi gira il tema.
+  - Boss, *Scontro soprannaturale* (dal testo di andrea: rock orchestrale epico e minaccioso): introduzione oscura con archi a tremolo, timpani e ottoni gravi, un colpo secco e una pausa, poi esplode il riff con il tema ricorrente agli ottoni; stacchi improvvisi con silenzi e ritmo spezzato, mezzo tempo pesante con gli archi che corrono, e il tema alla chitarra. Quando il barone si infuria sale di mezzo tono e la cassa raddoppia.
+  - Le versioni rock precedenti restano per confronto: `RG.audio.test('sigla.borgoRock')`, `RG.audio.test('sigla.bossRock')`.
+  - Zona 2, *Minuetto della Magione*: minuetto in do minore al clavicembalo e carillon, con il ticchettio del pendolo.
+  - Con `audio.style: 'gotico'` menu, zona 1 e boss tornano alla prima versione (organo, clavicembalo, coro). Da console: `RG.audio.test('gotico.boss')` o `RG.audio.test('sigla.boss')`.
+  - Dopo la vittoria sul boss la musica tace (fanfara e passaggio di luce); alla morte parte un accordo che scende. Durante il level up la musica si fa ovattata.
+  - Sui telefoni ogni nota usa meno oscillatori, così l'audio non scatta.
+- **Effetti**: pugno, colpo a segno (più pesante sul boss), parata, nemico dissolto, Julius colpito, sconfitta, gemme (la nota sale se le prendi di fila), monete, level up, potenziamento, nuova ondata, nuova zona, luccichio e lancio dei coltelli del maggiordomo, coltelli che cadono, e per il boss: entrata in scena, carica, scatto, schianto, fendente, ventaglio, corona di sangue, portale, urlo, crollo, vittoria. Poi casse (comparsa, apertura con suono diverso per monete, esperienza o potenziamento), difesa di Julius (scatto, schivata perfetta col rallentatore, guardia, parata riuscita, boss che barcolla, nemico stordito), colpo finale della combo, preavviso e artigliata dei nemici, esplosione di sangue del boss. Più i suoni dei menu (sposta, conferma, compra, errore).
+- **Volumi**: pulsanti "Musica" ed "Effetti" nel menu principale (ogni tocco: 0 → 25 → 50 → 75 → 100%). **M** spegne e riaccende tutto. Le impostazioni sono salvate in `localStorage` (chiave `albaCremisi.audio`).
+- **Usare file tuoi**: metti il file in `assets/audio/` e scrivilo in `js/config.js`, sezione `audio.files`, per esempio `'musica.boss': 'assets/audio/boss.mp3'` o `'effetto.pugno': 'assets/audio/pugno.wav'`. Brani: `title`, `borgo`, `boss`, `magione` (ogni zona usa il brano con il suo `id`). Effetti: `pugno`, `colpo`, `parata`, `sconfitto`, `ferito`, `sconfitta`, `gemma`, `moneta`, `livello`, `potenziamento`, `ondata`, `zona`, `luccichio`, `coltello`, `coltelloGiu`, `bossArriva`, `bossCarica`, `scatto`, `schianto`, `fendente`, `ventaglio`, `corona`, `portale`, `urlo`, `crollo`, `vittoria`, `passaggio`, `onda`, `rinascita`, `sposta`, `conferma`, `compra`, `errore`, `cassaAppare`, `cassaApre`, `cassaPotere`, `schivata`, `schivataPerfetta`, `guardia`, `paratoSole`, `barcolla`, `stordito`, `pugnoFinale`, `preavviso`, `artiglio`, `esplosione`. Quelli non indicati restano generati.
+- Prove dalla console del browser: `RG.audio.test('boss')` o `RG.audio.test('fendente')`.
