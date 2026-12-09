@@ -198,6 +198,8 @@ RG.CONFIG = {
       summon: { windup: 0.85, type: 'zombie', count: 4, countPhase2: 6, cooldown: 12 },
       // Pugno con fendente: se l'eroe è vicino, un arco rosso a terra mostra dove colpirà
       slash: { windup: 0.6, windupPhase2: 0.45, trigger: 120, range: 115, halfArc: 1.15, damage: 18, cooldown: 2.5 },
+      // Esplosione di sangue: un cerchio a terra si riempie, poi scoppia tutto intorno al boss
+      burst: { windup: 1.05, windupPhase2: 0.8, radius: 150, damage: 22, knockback: 2.2 },
       // Corona di sangue (solo fase 2): cerchio a terra, poi un anello di dardi
       nova: { windup: 1.0, count: 18, speed: 165, damage: 10, radius: 7 },
       drop: { gems: 14, gemValue: 6, coins: 12, coinValue: 4, heal: 0.3 },

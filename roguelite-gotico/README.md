@@ -29,6 +29,7 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
   - **Fendente**: se Julius è vicino, carica il pugno e uno spicchio rosso a terra mostra dove colpirà; poi sferra un colpo a ventaglio davanti a sé (18 danni).
   - **Ventaglio di coltelli**: alza la mano, linee tratteggiate mostrano le traiettorie, poi lancia 5 coltelli.
   - **Evocazione**: apre un portale viola davanti a sé da cui escono 4 zombie (6 in seconda fase), al massimo ogni 12 s.
+  - **Esplosione di sangue**: gli occhi gli si accendono di rosso e un cerchio a terra (150 px) si riempie dal centro; poi scoppia tutto intorno a lui (22 danni e una forte spinta). Si evita uscendo dal cerchio.
   - **Corona di sangue** (solo seconda fase): un cerchio rosso si allarga a terra, poi un anello di 18 dardi.
 - Sotto metà salute **si infuria**: urla respingendo l'eroe, scatta due volte di fila, lancia due ventagli da 7 dardi e aggiunge la corona. Durante l'entrata in scena e l'urlo è invulnerabile (i pugni fanno "—").
 - Sconfitto, lascia gemme e monete, cura il 30% della salute e apre un **passaggio di luce**: entrandoci si passa alla **zona 2, La Magione**, con livelli, potenziamenti e salute che restano. Le gemme rimaste a terra vengono raccolte.
@@ -40,9 +41,10 @@ Apri `index.html` nel browser (anche direttamente dal disco) o da GitHub Pages.
 
 ### Grafica del boss
 
-- I fotogrammi vengono dal foglio di andrea, ritagliati e **ricolorati** per non copiare l'originale: cappotto e mantello cremisi e nero, rifiniture argento al posto dell'oro, capelli bianco-argento; il fendente e l'aura della carica sono rosso sangue.
-- Un PNG per fotogramma in `assets/sprites/baron/` (`<mossa>_<n>.png`, 192×192, piedi al pixel 96,180, guarda a destra), più `knife.png` per i coltelli. Configurazione in `js/animations.js` (voce `baron`).
-- Mosse collegate agli attacchi: fermo (10), corsa (10), pugno → fendente (13, impatto al 9), lancio → coltelli (9, impatto al 5), evocazione → zombie ed entrata in scena (5), carica → scatto, corona e urlo (8). Per cambiare un fotogramma basta sostituire il PNG con lo stesso nome; se ne manca uno il gioco usa il boss disegnato dal codice.
+- I fotogrammi vengono dal foglio bozza di andrea (6 mosse da 8 fotogrammi), **ridipinti** per non copiare l'originale: cappotto cremisi con rifiniture d'argento, pantaloni e stivali neri, pelle pallida e occhi rossi; i capelli restano biondi (scelta di andrea, contrastano con il blu di Julius). Tutti i bagliori e i colpi sono rosso sangue.
+- Ingranditi 2x con EPX (pixel art nitida, non sfocata) e disegnati a 0.66 px di mondo per pixel: più dettaglio di prima.
+- Un PNG per fotogramma in `assets/sprites/baron/` (`<mossa>_<n>.png`, 288×208, piedi al pixel 144,196, guarda a destra), più `knife.png` per i coltelli. Configurazione in `js/animations.js` (voce `baron`, con la sua `scale`). Gli script per rifarli da un foglio nuovo sono in `tools/boss/`.
+- Mosse collegate agli attacchi: fermo (4, guardia con respiro), camminata (8), pugno → fendente (8, impatto al 2), lancio → coltelli (8, impatto al 4), scatto (3) che finisce con montante e atterraggio, pugni carichi ed esplosione → corona di sangue (5, impatto al 2), evocazione → zombie ed entrata in scena (3), esplosione ad area (8, impatto al 5), che serve anche per l'urlo della seconda fase. Se manca un PNG il gioco usa il boss disegnato dal codice.
 
 ### Numeri del boss proposti (in `js/config.js`, `bosses.baron`)
 

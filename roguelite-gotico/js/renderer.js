@@ -206,8 +206,13 @@
               particles.push({ kind: 'slash', x: ev.x, y: ev.y, ax: ev.ax, ay: ev.ay, t: 0, life: 0.25 });
               for (let i = 0; i < 8; i++) particles.push(spark(ev.x, ev.y, COL.blood));
             }
+            else if (ev.attack === 'burst') {
+              particles.push({ kind: 'ring', x: ev.x, y: ev.y - 10, r: ev.r * 1.1, t: 0, life: 0.45, red: true });
+              for (let i = 0; i < 26; i++) particles.push(spark(ev.x, ev.y - 30, COL.blood));
+              for (let i = 0; i < 14; i++) particles.push(dust(ev.x + (Math.random() - 0.5) * ev.r * 1.6, ev.y + (Math.random() - 0.5) * ev.r));
+            }
             else for (let i = 0; i < 10; i++) particles.push(spark(ev.x, ev.y, COL.blood));
-            shake = Math.max(shake, ev.attack === 'nova' ? 6 : 2);
+            shake = Math.max(shake, ev.attack === 'burst' ? 11 : ev.attack === 'nova' ? 6 : 2);
             break;
           case 'bossRage':
             banner = { text: 'IL BARONE SI INFURIA!', sub: 'Gli attacchi si fanno più rapidi', t: 0, life: 2.4, color: '#ff4d66' };
@@ -524,27 +529,40 @@
 
     // Fotogrammi disegnati (js/animations.js, baron): negli attacchi il preavviso
     // scorre fino a impactFrame, che cade proprio quando la simulazione colpisce.
-    const ATTACK_ANIM = { dash: 'charge', nova: 'charge', fan: 'throw', summon: 'summon', slash: 'punch' };
+    const ATTACK_ANIM = { dash: 'dash', nova: 'blast', fan: 'throw', summon: 'summon', slash: 'punch', burst: 'burst' };
     function bossFramePng(b) {
       const F = baronSet.frames, A = BDEF.anims;
       const pick = (name, i) => { const l = F[name]; return l[Math.max(0, Math.min(l.length - 1, i))]; };
       const loop = (name) => pick(name, Math.floor(clock * A[name].fps) % A[name].frames);
       switch (b.state) {
         case 'intro': { const k = 1 - b.t / b.def.intro; return pick('summon', Math.floor(k * A.summon.frames)); }
-        case 'rage': return pick('charge', 2 + Math.floor(clock * 10) % 4);
+        case 'rage': return pick('burst', Math.floor(clock * 8) % 2);
         case 'windup': {
           const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / b.tMax;
           return pick(name, Math.min(a.impactFrame - 1, Math.floor(k * a.impactFrame)));
         }
-        case 'dash': return pick('charge', A.charge.impactFrame + Math.floor(clock * 12) % (A.charge.frames - A.charge.impactFrame));
+        case 'dash': return pick('dash', A.dash.impactFrame + Math.floor(clock * 12) % (A.dash.frames - A.dash.impactFrame));
         case 'recover': {
-          const name = ATTACK_ANIM[b.attack], a = A[name], k = 1 - b.t / (b.tMax || 0.6);
-          if (b.attack === 'dash' || b.attack === 'nova') return pick('charge', 1);
+          const k = 1 - b.t / (b.tMax || 0.6);
+          // lo scatto finisce con il montante e l'atterraggio
+          if (b.attack === 'dash') return pick('blast', 3 + Math.floor(k * 2));
+          const name = ATTACK_ANIM[b.attack], a = A[name];
           return pick(name, a.impactFrame + Math.floor(k * (a.frames - a.impactFrame)));
         }
         case 'dying': return pick('idle', 0);
-        default: return b.moving ? loop('run') : loop('idle');
+        default: return b.moving ? pick('run', Math.floor(b.walkTime * A.run.fps) % A.run.frames) : loop('idle');
       }
+    }
+
+    // i PNG del boss hanno la loro scala (BDEF.scale), lo sprite provvisorio quella comune
+    function drawBossSprite(img, x, y, facing, ax, ay) {
+      if (!baronSet.ready) return drawSprite(img, x, y, facing, 0, ax, ay);
+      const k = BDEF.scale || RG.SPRITE_SCALE;
+      ctx.save();
+      ctx.translate(Math.round(x / k) * k, Math.round(y / k) * k);
+      if (facing < 0) ctx.scale(-1, 1);
+      ctx.drawImage(img, -ax * k, -ay * k, img.width * k, img.height * k);
+      ctx.restore();
     }
 
     function drawBoss(b) {
@@ -566,7 +584,7 @@
         ctx.save();
         ctx.beginPath(); ctx.rect(b.x - 90, b.y - 160, 180, 161); ctx.clip();
         ctx.globalAlpha = 1 - k * 0.6;
-        drawSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, 0, R.x, R.y);
+        drawBossSprite(Math.floor(clock * 10) % 3 === 0 ? fr.flash : img, b.x, b.y + sink, b.facing, R.x, R.y);
         ctx.restore();
         if (Math.random() < 0.7) particles.push(ash(b.x + (Math.random() - 0.5) * 40, b.y - 70 + sink + Math.random() * 60));
         ctx.globalAlpha = 1;
@@ -575,12 +593,12 @@
       if (b.state === 'dash') {
         // scia di ombre dietro lo scatto
         ctx.globalAlpha = 0.25;
-        drawSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, 0, R.x, R.y);
+        drawBossSprite(fr.img, b.x - b.aimX * 26, b.y - b.aimY * 26, b.facing, R.x, R.y);
         ctx.globalAlpha = 0.12;
-        drawSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, 0, R.x, R.y);
+        drawBossSprite(fr.img, b.x - b.aimX * 52, b.y - b.aimY * 52, b.facing, R.x, R.y);
         ctx.globalAlpha = 1;
       }
-      drawSprite(img, b.x, b.y, b.facing, 0, R.x, R.y);
+      drawBossSprite(img, b.x, b.y, b.facing, R.x, R.y);
       ctx.globalAlpha = 1;
       if (b.phase === 2 && b.state !== 'dying' && Math.random() < 0.3) particles.push(ash(b.x + (Math.random() - 0.5) * 30, b.y - 30 - Math.random() * 60));
     }
@@ -622,6 +640,15 @@
           ctx.arc(b.x, b.y, S.range * (0.6 + 0.4 * k), a0 - S.halfArc, a0 + S.halfArc); ctx.closePath(); ctx.fill();
           ctx.strokeStyle = `rgba(255,70,100,${0.5 + 0.4 * pulse * k})`; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(b.x, b.y, S.range, a0 - S.halfArc, a0 + S.halfArc); ctx.stroke();
+        } else if (b.attack === 'burst') {
+          // il cerchio dell'esplosione si riempie dal centro verso il bordo
+          const R = b.def.burst.radius;
+          ctx.fillStyle = `rgba(200,20,50,${0.08 + 0.1 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R, R * 0.75, 0, 0, 7); ctx.fill();
+          ctx.fillStyle = `rgba(230,30,60,${0.18 + 0.2 * k})`;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R * k, R * k * 0.75, 0, 0, 7); ctx.fill();
+          ctx.strokeStyle = `rgba(255,70,100,${0.55 + 0.4 * pulse})`; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.ellipse(b.x, b.y, R, R * 0.75, 0, 0, 7); ctx.stroke();
         } else if (b.attack === 'summon') {
           // dove si aprirà il portale
           const px = b.x + b.aimX * 90, py = b.y + b.aimY * 70;

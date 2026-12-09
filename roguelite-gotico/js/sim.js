@@ -852,7 +852,7 @@
 
   function nextBossAttack(s, b) {
     if (!b.bag.length) {
-      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'dash', 'nova'];
+      b.bag = b.phase === 1 ? ['dash', 'fan', 'summon', 'burst', 'dash', 'fan'] : ['dash', 'fan', 'nova', 'summon', 'burst', 'dash', 'nova'];
       for (let i = b.bag.length - 1; i > 0; i--) { const j = (s.rng() * (i + 1)) | 0; [b.bag[i], b.bag[j]] = [b.bag[j], b.bag[i]]; }
       if (b.bag[0] === b.attack) b.bag.push(b.bag.shift());   // niente due attacchi uguali di fila
     }
@@ -917,7 +917,7 @@
         }
         if (b.t <= 0) {
           const a = nextBossAttack(s, b);
-          const w = a === 'dash' ? (p2 ? D.dash.windupPhase2 : D.dash.windup) : D[a].windup;
+          const w = (a === 'dash' || a === 'burst') && p2 ? D[a].windupPhase2 : D[a].windup;
           b.chain = a === 'dash' && p2 ? D.dash.chainPhase2 - 1 : 0;
           b.volleys = a === 'fan' && p2 ? D.fan.volleysPhase2 - 1 : 0;
           bossWindup(s, b, a, w);
@@ -1007,6 +1007,12 @@
         s.events.push({ type: 'bossCast', attack: 'nova', x: b.x, y: b.y - 40 });
         break;
       }
+      case 'burst': {
+        const B = D.burst, h = s.hero;
+        if (Math.hypot(h.x - b.x, h.y - b.y) - h.r <= B.radius) hurtHero(s, B.damage, b.x, b.y, C.hero.knockback * B.knockback);
+        s.events.push({ type: 'bossCast', attack: 'burst', x: b.x, y: b.y, r: B.radius });
+        break;
+      }
       case 'summon': {
         const M = D.summon, n = p2 ? M.countPhase2 : M.count;
         const hpMult = waveParams(Math.max(1, s.wave), s.zone.def).hpMult;
@@ -1021,7 +1027,7 @@
         break;
       }
     }
-    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : 0.6;
+    b.state = 'recover'; b.t = b.tMax = b.attack === 'fan' && b.volleys > 0 ? 0.25 : b.attack === 'burst' ? 0.75 : 0.6;
   }
 
   function bossDefeated(s, b) {
