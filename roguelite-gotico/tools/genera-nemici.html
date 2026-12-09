@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Genera fotogrammi dei nemici</title>
+<style>body{background:#1a1424;color:#eee;font:14px sans-serif} canvas{image-rendering:pixelated;background:#2a2238;margin:2px}</style></head>
+<body>
+<p>Fotogrammi dei nemici generati da tools/vampiro.js e tools/nemici.js (ingranditi ×2). Il pulsante scarica i PNG da mettere in assets/sprites/&lt;nemico&gt;/.</p>
+<button id="dl">Scarica i PNG</button>
+<div id="out"></div>
+<script>window.RG = {};</script>
+<script src="../js/pixelart.js"></script>
+<script src="vampiro.js"></script>
+<script src="nemici.js"></script>
+<script>
+  const all = Object.assign({ vampire: RG.VAMPIRE_GEN }, RG.ENEMY_GEN), frames = {};
+  const out = document.getElementById('out');
+  for (const [who, G] of Object.entries(all)) {
+    frames[who] = {};
+    const h = document.createElement('h3'); h.textContent = who; out.appendChild(h);
+    for (const [name, poses] of Object.entries(G.anims)) {
+      const row = document.createElement('div'); row.innerHTML = `<b>${name}</b> (${poses.length})<br>`;
+      frames[who][name] = poses.map((p) => G.draw(p).toCanvas(false));
+      for (const c of frames[who][name]) {
+        const big = document.createElement('canvas'); big.width = c.width * 2; big.height = c.height * 2;
+        const g = big.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(c, 0, 0, big.width, big.height);
+        row.appendChild(big);
+      }
+      out.appendChild(row);
+    }
+  }
+  window.enemyFrames = frames;
+  document.getElementById('dl').onclick = () => {
+    for (const [who, anims] of Object.entries(frames)) for (const [name, list] of Object.entries(anims)) list.forEach((c, i) => {
+      const a = document.createElement('a'); a.download = `${who}_${name}_${i}.png`; a.href = c.toDataURL('image/png'); a.click();
+    });
+  };
+</script>
+</body></html>

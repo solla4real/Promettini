@@ -332,7 +332,8 @@
       kx: 0, ky: 0, facing: 1, contactCd: 0, flash: 0, walkTime: Math.random() * 10,
       throwCd: d.ranged ? d.ranged.every * (0.5 + Math.random() * 0.6) : 0, windup: 0,
       strafe: Math.random() < 0.5 ? -1 : 1, banish: 0,
-      act: null, actT: 0, clawCd: Math.random() * 0.6, aimX: 1, aimY: 0, hurtT: 0, lastFin: false,
+      act: null, actT: 0, clawCd: Math.random() * 0.6, aimX: 1, aimY: 0, hurtT: 0, lastFin: false, struck: false,
+      rise: d.rise || 0, thrown: 0,
     };
   }
 
@@ -522,6 +523,7 @@
       e.hurtT = 0.2; e.lastFin = fin;
       // il colpo finale interrompe la carica dell'artigliata
       if (fin && e.act === 'windup') { e.act = null; e.clawCd = 0.5; }
+      if (fin && e.windup > 0) { e.windup = 0; e.throwCd = 0.8; }
       s.events.push({ type: 'hit', x: e.x, y: e.y - e.r - 5, amount: dmg, fin, ax: nx, ay: ny, enemy: e.type, id: e.id });
       hits++;
     }
@@ -692,31 +694,42 @@
           e.windup -= dt;
           if (e.windup <= 0) {
             fireShot(s, e.x + e.facing * 8, e.y - 34, h.x, h.y - 20, R.speed, R.damage, R.radius, 'knife');
+            e.thrown = 0.3;
             e.throwCd = R.every * (0.85 + s.rng() * 0.3);
           }
         } else {
           e.throwCd -= dt;
-          if (e.throwCd <= 0 && dist < 460) { e.windup = R.windup; s.events.push({ type: 'windup', x: e.x, y: e.y - 40 }); }
+          if (e.throwCd <= 0 && dist < 460) { e.windup = R.windup; s.events.push({ type: 'windup', x: e.x, y: e.y - 40, enemy: e.type }); }
           if (e.throwCd <= 0 && dist >= 460) e.throwCd = 0.3;
         }
       }
       e.hurtT = Math.max(0, e.hurtT - dt);
-      const CL = d.claw;
+      e.thrown = Math.max(0, e.thrown - dt);
+      if (e.rise > 0) {
+        // sta uscendo dal terreno: non si muove e non attacca
+        e.rise -= dt; e.kx *= damp; e.ky *= damp;
+        continue;
+      }
+      const CL = d.melee;
       if (CL) {
         // artigliata: preavviso fermo, balzo col fendente, recupero
         e.clawCd -= dt;
         if (e.act) {
           e.actT -= dt;
           sp = 0;
-          if (e.act === 'strike') { ux = e.aimX; uy = e.aimY; sp = CL.lunge; }
+          if (e.act === 'strike') {
+            ux = e.aimX; uy = e.aimY; sp = CL.lunge;
+            // il colpo: va a segno una volta, se l'eroe è nel ventaglio davanti
+            const hx = h.x - e.x, hy = h.y - e.y, hd = Math.hypot(hx, hy) || 1;
+            if (!e.struck && hd - h.r <= CL.reach && (hd < e.r + h.r || (hx * e.aimX + hy * e.aimY) / hd >= Math.cos(CL.halfArc))) {
+              e.struck = true;
+              hurtHero(s, CL.damage, e.x, e.y);
+            }
+          }
           if (e.actT <= 0) {
             if (e.act === 'windup') {
-              e.act = 'strike'; e.actT = CL.strike;
-              s.events.push({ type: 'enemyStrike', x: e.x, y: e.y, ax: e.aimX, ay: e.aimY, facing: e.facing, id: e.id });
-              // il fendente: colpisce se l'eroe è nel ventaglio davanti
-              const hx = h.x - e.x, hy = h.y - e.y, hd = Math.hypot(hx, hy) || 1;
-              if (hd - h.r <= CL.reach + 14 && (hx * e.aimX + hy * e.aimY) / hd >= Math.cos(CL.halfArc))
-                hurtHero(s, CL.damage, e.x, e.y);
+              e.act = 'strike'; e.actT = CL.strike; e.struck = false;
+              s.events.push({ type: 'enemyStrike', x: e.x, y: e.y, ax: e.aimX, ay: e.aimY, facing: e.facing, id: e.id, enemy: e.type });
             } else if (e.act === 'strike') { e.act = 'recover'; e.actT = CL.recover; }
             else { e.act = null; e.clawCd = CL.cooldown * (0.8 + s.rng() * 0.4); }
           }
@@ -724,7 +737,7 @@
           e.act = 'windup'; e.actT = CL.windup; sp = 0;
           e.aimX = dx / dist; e.aimY = dy / dist;
           e.facing = dx >= 0 ? 1 : -1;
-          s.events.push({ type: 'enemyWindup', x: e.x, y: e.y, id: e.id });
+          s.events.push({ type: 'enemyWindup', x: e.x, y: e.y, id: e.id, enemy: e.type });
         }
       }
       e.x += (ux * sp + e.kx) * dt;

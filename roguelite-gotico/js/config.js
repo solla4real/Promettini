@@ -47,9 +47,11 @@ RG.CONFIG = {
       hp: 36,
       contactDamage: 0,        // non fa danno toccandoti: attacca con gli artigli
       contactCooldown: 0.8,
-      // Artigliata: si ferma e si carica (preavviso: occhi e mano rossi),
-      // poi balza in avanti con un fendente a ventaglio, poi recupera.
-      claw: {
+      // Attacco corpo a corpo (anche zombie e mastino): si ferma e si carica
+      // (preavviso), poi colpisce scattando in avanti, poi recupera. Il colpo
+      // va a segno una volta sola, se l'eroe è nel ventaglio davanti durante lo scatto.
+      // Vampiro: artigliata (occhi e mano rossi, fendente a ventaglio).
+      melee: {
         trigger: 58,           // distanza dall'eroe a cui inizia l'attacco
         reach: 54,             // portata del fendente dal centro del vampiro
         halfArc: 1.0,          // mezzo angolo del ventaglio (radianti)
@@ -68,8 +70,11 @@ RG.CONFIG = {
       radius: 14,
       speed: 52,
       hp: 70,
-      contactDamage: 10,
+      contactDamage: 0,        // non fa danno toccandoti: afferra a due mani
       contactCooldown: 1.0,
+      rise: 0.9,               // secondi per uscire dal terreno quando compare (non si muove)
+      // Afferrata: alza le due braccia (preavviso lungo) e le cala davanti a sé.
+      melee: { trigger: 52, reach: 50, halfArc: 1.1, windup: 0.6, strike: 0.16, recover: 0.6, cooldown: 1.5, lunge: 90, damage: 14 },
       xp: 3,
       coin: { chance: 0.5, value: 2 },  // probabilità di lasciare una moneta e quanto vale
     },
@@ -89,8 +94,10 @@ RG.CONFIG = {
       radius: 12,
       speed: 172,
       hp: 22,
-      contactDamage: 8,
+      contactDamage: 0,        // non fa danno toccandoti: morde saltando
       contactCooldown: 0.6,
+      // Balzo col morso: si abbassa ringhiando, poi salta in avanti a fauci aperte.
+      melee: { trigger: 120, reach: 34, halfArc: 1.2, windup: 0.38, strike: 0.26, recover: 0.42, cooldown: 1.2, lunge: 430, damage: 9 },
       xp: 2,
       coin: { chance: 0.25, value: 1 },
     },
