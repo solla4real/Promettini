@@ -1,0 +1,148 @@
+// Avvio e ciclo principale: simulazione a passo fisso (60 al secondo),
+// disegno su requestAnimationFrame. Qui si decide anche quale schermata
+// è attiva: titolo, partita o bottega.
+(function (RG) {
+  'use strict';
+  const canvas = document.getElementById('game');
+  const input = RG.createInput(canvas);
+  const renderer = RG.createRenderer(canvas);
+  const meta = RG.meta.load();
+  const STEP = 1 / 60;
+
+  let state = RG.sim.newGame(null, RG.meta.perks(meta));
+  let screen = 'title';          // 'title' | 'game' | 'shop'
+  let acc = 0;
+  let selected = 0;              // carta evidenziata nella scelta del level up
+  let levelUpOpen = 0;           // secondi da quando è aperta la scelta
+  let focus = 'play';            // pulsante evidenziato nei menu (tastiera)
+  let msg = null;                // avviso breve nella bottega { text, color, t }
+  let refundArmed = 0;           // secondi in cui un secondo tocco conferma il rimborso
+  let shopOpen = 0;              // secondi da quando è aperta la bottega
+  let lastRun = null;            // riepilogo dell'ultima partita, mostrato nella bottega
+  let last = performance.now();
+
+  function say(text, color) { msg = { text, color: color || '#f0e6ff', t: 0 }; }
+
+  function newRun() {
+    state = RG.sim.newGame(null, RG.meta.perks(meta));   // nuova zona generata a caso
+    acc = 0;
+    screen = 'game';
+  }
+
+  // Dopo la morte si torna al menu principale (in futuro: scelta del personaggio).
+  function toTitle() {
+    screen = 'title';
+    focus = 'play';
+    shopOpen = 0;
+  }
+
+  function openShop() {
+    screen = 'shop';
+    focus = 'play';
+    shopOpen = 0;
+    refundArmed = 0;
+    if (meta.warning) say(meta.warning, '#ffb36b');
+  }
+
+  // Pulsante attivato nei menu (titolo e bottega).
+  function activate(id) {
+    if (!id) return;
+    if (id === 'play') { newRun(); return; }
+    if (id === 'shop') { openShop(); return; }
+    if (id === 'refund') {
+      if (RG.meta.spent(meta) === 0) { say('Non c\'è niente da rimborsare'); return; }
+      if (refundArmed <= 0) { refundArmed = 3; say('Tocca di nuovo per rimborsare tutto', '#ffd56b'); return; }
+      const back = RG.meta.refund(meta);
+      refundArmed = 0;
+      say(`Rimborsate ${back} monete`, '#9ff0ff');
+      return;
+    }
+    if (id.startsWith('buy:')) {
+      const key = id.slice(4);
+      const before = RG.meta.describe(meta, key);
+      const r = RG.meta.buy(meta, key);
+      if (r === 'ok') say(`${before.name}: livello ${before.level + 1}`, '#f2c14e');
+      else if (r === 'poor') say(`Servono ${before.price - meta.data.coins} monete in più`, '#ff7a8a');
+      else say(`${before.name} è già al massimo`, '#cdb8f0');
+      if (r === 'ok' && meta.saveFailed) say('Comprato, ma il salvataggio non è riuscito', '#ffb36b');
+    }
+  }
+
+  // Navigazione con le frecce tra i pulsanti che il renderer ha disegnato:
+  // si va al pulsante più vicino nella direzione premuta.
+  function move(dx, dy) {
+    const list = renderer.buttons();
+    const cur = list.find((b) => b.id === focus);
+    if (!cur) { if (list.length) focus = list[0].id; return; }
+    const cx = cur.x + cur.w / 2, cy = cur.y + cur.h / 2;
+    let best = null, bestScore = Infinity;
+    for (const b of list) {
+      if (b === cur) continue;
+      const bx = b.x + b.w / 2 - cx, by = b.y + b.h / 2 - cy;
+      const along = bx * dx + by * dy;
+      if (along <= 4) continue;
+      const across = Math.abs(bx * dy - by * dx);
+      const score = along + across * 2.5;
+      if (score < bestScore) { bestScore = score; best = b; }
+    }
+    if (best) focus = best.id;
+  }
+
+  function menuInput(cmd) {
+    if (cmd.navX || cmd.navY) move(cmd.navX, cmd.navY);
+    if (cmd.tap) activate(renderer.buttonAt(cmd.tap.x, cmd.tap.y));
+    else if (cmd.confirm) activate(focus);
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.25, (now - last) / 1000);
+    last = now;
+    const cmd = input.read();
+    if (msg) { msg.t += dt; if (msg.t > 3.2) msg = null; }
+    refundArmed = Math.max(0, refundArmed - dt);
+
+    if (screen === 'title') {
+      shopOpen += dt;
+      // breve attesa: il tocco che chiude la schermata di morte non avvia niente
+      if (shopOpen > 0.3) menuInput(cmd);
+    } else if (screen === 'shop') {
+      shopOpen += dt;
+      // breve attesa: il tocco che chiude la schermata di morte non compra niente
+      if (shopOpen > 0.3) menuInput(cmd);
+    } else if (state.mode === 'dead') {
+      if (!state.banked) {
+        // le monete della partita vanno in banca subito, anche se si chiude la pagina
+        state.banked = true;
+        const coins = Math.floor(state.coins);
+        RG.meta.bank(meta, { coins, time: state.time, kills: state.kills });
+        lastRun = { coins, time: state.time, kills: state.kills };
+      }
+      RG.sim.step(state, cmd, dt);
+      if (cmd.confirm && RG.sim.canRestart(state)) toTitle();
+    } else if (state.mode === 'levelup') {
+      // tempo fermo: si sceglie un potenziamento. Breve attesa all'apertura
+      // così un pugno dato un attimo prima non sceglie per sbaglio.
+      levelUpOpen += dt;
+      if (levelUpOpen >= RG.CONFIG.levelUpDelay) {
+        let pick = -1;
+        if (cmd.pick) pick = cmd.pick - 1;
+        else if (cmd.tap) pick = renderer.cardAt(cmd.tap.x, cmd.tap.y);
+        else if (cmd.confirm) pick = selected;
+        if (cmd.nav) selected = (selected + cmd.nav + 3) % 3;
+        if (pick >= 0 && RG.sim.choose(state, pick)) { selected = 0; levelUpOpen = 0; }
+      }
+      acc = 0;
+    } else {
+      levelUpOpen = 0;
+      acc += dt;
+      // il level up ferma il tempo a metà di un passo: i passi restanti si scartano
+      while (acc >= STEP && state.mode === 'playing') { RG.sim.step(state, cmd, STEP); acc -= STEP; }
+    }
+    const ui = { screen, selected, focus, meta, msg, refundArmed, lastRun };
+    renderer.draw(state, input.view(), ui, dt);
+    requestAnimationFrame(frame);
+  }
+
+  document.addEventListener('visibilitychange', () => { last = performance.now(); acc = 0; });
+  requestAnimationFrame(frame);
+})(window.RG);
